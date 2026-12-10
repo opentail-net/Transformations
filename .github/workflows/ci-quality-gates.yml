@@ -27,6 +27,7 @@ jobs:
         run: dotnet restore Transformations.sln
 
       - name: Build
+        id: build
         run: dotnet build Transformations.sln --configuration Release --no-restore
 
       # coverlet.runsettings leaves out Transformations.Core, which compiles the meta package's sources a second time.
@@ -36,7 +37,26 @@ jobs:
       # The mapping generator's tests compile the generated code for each supported (and rejected) input. No coverage
       # collection here, so the coverage gate below still reads only the main test run's report.
       - name: Test mapping generator
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: dotnet test Transformations.Mapping.Tests/Transformations.Mapping.Tests.csproj --configuration Release --no-build
+
+      # The remaining test projects need no database or service: EF Core runs on its in-memory provider, and the SQL
+      # fault detection, Dapper wrappers, analyzers and audio resamplers are tested in process.
+      - name: Test analyzers, audio, Dapper, Entity Framework and SQL packages
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        shell: pwsh
+        run: |
+          $failed = @()
+          foreach ($project in @(
+              'Transformations.Analyzers.Tests/Transformations.Analyzers.Tests.csproj',
+              'Transformations.Audio.Tests/Transformations.Audio.Tests.csproj',
+              'Transformations.Dapper.Tests/Transformations.Dapper.Tests.csproj',
+              'Transformations.EntityFramework.Tests/Transformations.EntityFramework.Tests.csproj',
+              'Transformations.Sql.Tests/Transformations.Sql.Tests.csproj')) {
+            dotnet test $project --configuration Release --no-build
+            if ($LASTEXITCODE -ne 0) { $failed += $project }
+          }
+          if ($failed) { throw "Test failures in: $($failed -join ', ')" }
 
       - name: Verify coverage thresholds
         shell: pwsh

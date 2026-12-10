@@ -45,16 +45,25 @@ public class TextExtractorReviewRound2Tests
     [Test]
     public void Zip_UnderDeclaredEntries_SpendTheBudgetOnce_ThenStop()
     {
-        // Every entry really holds 4,000 bytes but its headers claim 10. The budget is 6,000 bytes: the second entry
-        // passes it, and the extractor must stop there instead of spending the remaining budget again on each entry.
+        // Every entry really holds 4,000 bytes but its headers claim 10. The budget is 6,000 bytes. Runtimes differ on
+        // such an entry (see ZipUnderDeclaredEntryTests): some read past the declared size or fail on the read, and the
+        // budget is spent at the second entry; others stop quietly at the declared size, and the budget is never reached.
+        // On every runtime the budget is reported at most once, no later entry is charged again, and the output stays
+        // within the budget.
         var payload = new string('a', 4000);
         var zip = UnderDeclare(CreateZip(("1.txt", Utf8(payload)), ("2.txt", Utf8(payload)), ("3.txt", Utf8(payload)), ("4.txt", Utf8(payload))), 10);
 
         var result = _extractor.GetText("a.zip", zip, new ExtractionOptions { MaxDecompressedBytes = 6000 });
 
         var codes = result.Warnings.Select(w => w.Code).ToList();
-        Assert.That(codes.Count(c => c == ExtractionWarningCodes.ContainerByteLimit), Is.EqualTo(1), string.Join(", ", codes));
-        Assert.That(result.Warnings.Any(w => w.Source is "3.txt" or "4.txt"), Is.False);
+        int byteLimitWarnings = codes.Count(c => c == ExtractionWarningCodes.ContainerByteLimit);
+        Assert.That(byteLimitWarnings, Is.LessThanOrEqualTo(1), string.Join(", ", codes));
+        Assert.That(result.Warnings.Any(w => w.Source is "3.txt" or "4.txt"), Is.False, string.Join(", ", codes));
+        Assert.That(result.Text.Count(ch => ch == 'a'), Is.LessThanOrEqualTo(6000));
+        if (byteLimitWarnings == 1)
+        {
+            Assert.That(result.Text, Does.Not.Contain("[3.txt]").And.Not.Contain("[4.txt]"));
+        }
     }
 
     [Test]

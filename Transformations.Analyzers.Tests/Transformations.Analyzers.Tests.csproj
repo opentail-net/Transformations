@@ -2,6 +2,9 @@
 
   <PropertyGroup>
     <TargetFrameworks>net10.0;net11.0</TargetFrameworks>
+    <!-- Microsoft.CodeAnalysis.Testing downloads reference assemblies into one shared folder under %TEMP%. With both
+         frameworks tested at once on a cold cache (always, in CI) they race on that download and the tests fail. -->
+    <TestTfmsInParallel>false</TestTfmsInParallel>
     <LangVersion>latestMajor</LangVersion>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
