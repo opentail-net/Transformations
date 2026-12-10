@@ -147,17 +147,24 @@ Arrays and anything that implements `IEnumerable<T>` can be mapped to:
 | `List<T>`, `IList<T>`, `ICollection<T>`, `IEnumerable<T>`, `IReadOnlyList<T>`, `IReadOnlyCollection<T>` | built as a `List<T>` |
 | `HashSet<T>`, `ISet<T>`, `IReadOnlySet<T>` | built as a `HashSet<T>` |
 | `Dictionary<K, V>`, `IDictionary<K, V>`, `IReadOnlyDictionary<K, V>` | from a dictionary; keys and values are converted |
+| `ImmutableArray<T>` | built with `ImmutableArray.CreateBuilder`; an `ImmutableArray<T>` source is read by index |
+| `ImmutableList<T>` | built with `ImmutableList.CreateBuilder` |
+| `ImmutableHashSet<T>` | built with `ImmutableHashSet.CreateBuilder` |
+| `ImmutableDictionary<K, V>` | built with `ImmutableDictionary.CreateBuilder`, from a dictionary; keys and values are converted |
 
 Each element goes through these same rules, so a list of nested objects, a list of lists, `IEnumerable<int>` to
-`List<long>`, or a set of enums all work. A `null` collection stays `null`; a `null` element stays `null`. Other target
-collection types (`ImmutableArray<T>`, `Collection<T>`, ...) are `TXMAP002`.
+`List<long>`, or a set of enums all work. A `null` collection stays `null`; a `null` element stays `null`. An
+`ImmutableArray<T>` is a struct: a default one (never assigned, so uninitialised) is treated as a null collection, so it
+maps to `null` or, for an `ImmutableArray<T>` target, to the default `ImmutableArray<T>`. Other target collection types
+(`IImmutableList<T>`, `ImmutableSortedSet<T>`, `Collection<T>`, ...) are `TXMAP002`.
 
 ### Projection (`ProjectTo`)
 
 `ProjectTo{Target}()` only contains what a query provider can translate. Member access, null checks, enum casts, nested
 objects (inlined as `new T { ... }`) and collections of them (`Select(...).ToList()` or `.ToArray()`) are
 translated; the SQL produced by EF Core for these is a single query with joins. `ToString()`, `ConvertTo`, converters,
-dictionaries, sets, by-name enum mappings with unmatched members, `string` to enum and recursive types are runtime-only:
+dictionaries, sets, immutable collections (any `ImmutableArray<T>` source or target, and `ImmutableList`, `ImmutableHashSet`
+and `ImmutableDictionary` targets), by-name enum mappings with unmatched members, `string` to enum and recursive types are runtime-only:
 when a target has any of them, `ProjectTo` throws `NotSupportedException` naming the members, and `To{Target}()` still
 works.
 

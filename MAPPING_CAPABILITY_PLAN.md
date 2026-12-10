@@ -129,4 +129,4 @@
 - [x] A warning for nested mappings inferred from few matching members (`TXMAP023`)
 - [x] A matrix test that maps every pair of ~70 property types and requires warning-free generated code
 - [ ] Convention-based flattening (`CustomerName` from `Customer.Name`)
-- [ ] `ImmutableArray<T>` and other custom collection targets
+- [x] `ImmutableArray<T>` and other custom collection targets: `ImmutableArray`, `ImmutableList`, `ImmutableHashSet` and `ImmutableDictionary` targets, `ImmutableArray` sources (a default one reads as null); `ProjectTo` throws `NotSupportedException` naming them, and other collection types stay `TXMAP002`
