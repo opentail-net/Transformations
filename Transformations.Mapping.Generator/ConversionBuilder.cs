@@ -207,7 +207,14 @@ namespace Transformations.Mapping.Generator
             }
 
             var classified = ctx.Compilation.ClassifyConversion(sourceType, targetType);
-            if (classified.Exists && classified.IsImplicit)
+            ITypeSymbol sourceCore = MappingGenerator.UnwrapNullable(sourceType) ?? sourceType;
+            ITypeSymbol? nullableTargetCore = MappingGenerator.UnwrapNullable(targetType);
+            ITypeSymbol targetCore = nullableTargetCore ?? targetType;
+
+            // An ImmutableArray<T> struct is not assigned as it is when it goes into a collection: a default one is read as
+            // null by the collection helper, whereas boxed into IEnumerable<T> it would throw when the target enumerates it.
+            bool immutableToCollection = IsImmutableArray(sourceCore) && !classified.IsIdentity && ClassifyTargetCollection(targetCore) != null;
+            if (classified.Exists && classified.IsImplicit && !immutableToCollection)
             {
                 // A nullable value into a non-nullable member is reported to the user as TXMAP006 at their own code. In the
                 // generated file a string falls back to empty, and anything else carries "!" so that the compiler does not
@@ -220,10 +227,6 @@ namespace Transformations.Mapping.Generator
 
                 return new Conversion(direct, ConversionKind.Direct, direct.Contains("?.") ? null : direct);
             }
-
-            ITypeSymbol sourceCore = MappingGenerator.UnwrapNullable(sourceType) ?? sourceType;
-            ITypeSymbol? nullableTargetCore = MappingGenerator.UnwrapNullable(targetType);
-            ITypeSymbol targetCore = nullableTargetCore ?? targetType;
 
             if ((sourceCore.TypeKind == TypeKind.Enum || targetCore.TypeKind == TypeKind.Enum)
                 && TryBuildEnum(ctx, expression, sourceType, sourceCore, targetType, targetCore, nullableTargetCore != null, out var enumConversion))
@@ -492,7 +495,11 @@ namespace Transformations.Mapping.Generator
             return false;
         }
 
-        /// <summary>"Array", "List", "HashSet" or "Dictionary" for the collection types a mapping can produce, else <c>null</c>.</summary>
+        /// <summary>
+        /// "Array", "List", "HashSet", "Dictionary" or one of the immutable kinds ("ImmutableArray", "ImmutableList",
+        /// "ImmutableHashSet", "ImmutableDictionary") for the collection types a mapping can produce, else <c>null</c>.
+        /// The immutable types are recognised by name: the generator does not reference System.Collections.Immutable.
+        /// </summary>
         private static string? ClassifyTargetCollection(ITypeSymbol target)
         {
             if (target is IArrayTypeSymbol { Rank: 1 }) return "Array";
@@ -515,10 +522,33 @@ namespace Transformations.Mapping.Generator
                 case "System.Collections.Generic.IDictionary<TKey, TValue>":
                 case "System.Collections.Generic.IReadOnlyDictionary<TKey, TValue>":
                     return "Dictionary";
+                case "System.Collections.Immutable.ImmutableArray<T>":
+                    return "ImmutableArray";
+                case "System.Collections.Immutable.ImmutableList<T>":
+                    return "ImmutableList";
+                case "System.Collections.Immutable.ImmutableHashSet<T>":
+                    return "ImmutableHashSet";
+                case "System.Collections.Immutable.ImmutableDictionary<TKey, TValue>":
+                    return "ImmutableDictionary";
                 default:
                     return null;
             }
         }
+
+        private static bool IsImmutableArray(ITypeSymbol type)
+            => type is INamedTypeSymbol { IsGenericType: true } named
+                && named.OriginalDefinition.ToDisplayString() == "System.Collections.Immutable.ImmutableArray<T>";
+
+        private static bool IsDictionaryKind(string kind) => kind == "Dictionary" || kind == "ImmutableDictionary";
+
+        /// <summary>
+        /// The argument for a collection helper. An ImmutableArray is a struct, so a nullable one (a Nullable of it) is passed as
+        /// its default value, which is the null of that type.
+        /// </summary>
+        private static string SourceArgument(ITypeSymbol sourceType, ITypeSymbol sourceCore, string expression)
+            => IsImmutableArray(sourceCore) && MappingGenerator.UnwrapNullable(sourceType) != null
+                ? $"({expression} ?? default({FqN(sourceCore)}))"
+                : expression;
 
         private static bool TryBuildCollection(MappingContext ctx, string expression, ITypeSymbol sourceType, ITypeSymbol sourceCore,
             ITypeSymbol targetType, ITypeSymbol targetCore, out Conversion? conversion)
@@ -527,7 +557,7 @@ namespace Transformations.Mapping.Generator
             string? kind = ClassifyTargetCollection(targetCore);
             if (kind == null || !TryGetElementType(sourceCore, out var sourceElement)) return false;
 
-            if (kind == "Dictionary")
+            if (IsDictionaryKind(kind))
             {
                 if (!IsKeyValuePair(sourceElement, out var sourceKey, out var sourceValue)
                     || targetCore is not INamedTypeSymbol { TypeArguments.Length: 2 } targetDictionary)
@@ -535,7 +565,7 @@ namespace Transformations.Mapping.Generator
                     return true;
                 }
 
-                conversion = BuildDictionary(ctx, expression, sourceCore, sourceElement, sourceKey, sourceValue, targetDictionary);
+                conversion = BuildDictionary(ctx, expression, sourceType, sourceCore, sourceElement, sourceKey, sourceValue, targetDictionary, kind);
                 return true;
             }
 
@@ -551,17 +581,22 @@ namespace Transformations.Mapping.Generator
             {
                 case "Array": return element + "[]";
                 case "HashSet": return $"global::System.Collections.Generic.HashSet<{element}>";
+                case "ImmutableArray": return $"global::System.Collections.Immutable.ImmutableArray<{element}>";
+                case "ImmutableList": return $"global::System.Collections.Immutable.ImmutableList<{element}>";
+                case "ImmutableHashSet": return $"global::System.Collections.Immutable.ImmutableHashSet<{element}>";
                 default: return $"global::System.Collections.Generic.List<{element}>";
             }
         }
 
         /// <summary>
         /// How a helper walks a collection without allocating an enumerator: a <c>List&lt;T&gt;</c> through a span, an array
-        /// and an <c>IReadOnlyList&lt;T&gt;</c>/<c>IList&lt;T&gt;</c> through an indexer, anything else with <c>foreach</c>.
+        /// and an <c>IReadOnlyList&lt;T&gt;</c>/<c>IList&lt;T&gt;</c> through an indexer, an <c>ImmutableArray&lt;T&gt;</c>
+        /// through its indexer (it is a struct: "Immutable", tested with <c>IsDefault</c>), anything else with <c>foreach</c>.
         /// </summary>
         private static (string Kind, string ParameterType) SourceShape(ITypeSymbol sourceCore, ITypeSymbol sourceElement)
         {
             string element = FqN(sourceElement);
+            if (IsImmutableArray(sourceCore)) return ("Immutable", $"global::System.Collections.Immutable.ImmutableArray<{element}>");
             if (sourceCore is IArrayTypeSymbol) return ("Array", element + "[]?");
 
             if (sourceCore is INamedTypeSymbol named)
@@ -594,9 +629,13 @@ namespace Transformations.Mapping.Generator
             var (sourceKind, parameterType) = SourceShape(sourceCore, sourceElement);
             string key = $"col|{parameterType}|{kind}|{FqN(targetElement)}";
             string args = ctx.Helpers.TypeArguments;
+            string argument = SourceArgument(sourceType, sourceCore, expression);
+
+            // An ImmutableArray source is not projected: no query provider can read one, and the default value cannot be tested in a query.
+            bool projectable = sourceKind != "Immutable";
             if (ctx.Helpers.TryGet(key, out string name, out bool complete, out string? elementProjection))
             {
-                return CollectionCall(ctx, expression, sourceType, targetType, name, args, kind, complete ? elementProjection : null, complete);
+                return CollectionCall(ctx, argument, sourceType, targetType, name, args, kind, complete && projectable ? elementProjection : null, complete);
             }
 
             int mark = ctx.Helpers.Mark;
@@ -614,7 +653,7 @@ namespace Transformations.Mapping.Generator
                 elementExpression: element.Expression, elementType: FqN(sourceElement), elementTargetType: FqN(targetElement), targetKind: kind,
                 sourceKind: sourceKind), element.Projection);
 
-            return CollectionCall(ctx, expression, sourceType, targetType, name, args, kind, element.Projection, true);
+            return CollectionCall(ctx, argument, sourceType, targetType, name, args, kind, projectable ? element.Projection : null, true);
         }
 
         private static Conversion CollectionCall(MappingContext ctx, string expression, ITypeSymbol sourceType, ITypeSymbol targetType,
@@ -641,19 +680,24 @@ namespace Transformations.Mapping.Generator
             return new Conversion(runtime, ConversionKind.Helper, projection);
         }
 
-        private static Conversion? BuildDictionary(MappingContext ctx, string expression, ITypeSymbol sourceCore, ITypeSymbol sourceElement,
-            ITypeSymbol sourceKey, ITypeSymbol sourceValue, INamedTypeSymbol targetDictionary)
+        private static Conversion? BuildDictionary(MappingContext ctx, string expression, ITypeSymbol sourceType, ITypeSymbol sourceCore,
+            ITypeSymbol sourceElement, ITypeSymbol sourceKey, ITypeSymbol sourceValue, INamedTypeSymbol targetDictionary, string kind)
         {
             var targetKey = targetDictionary.TypeArguments[0];
             var targetValue = targetDictionary.TypeArguments[1];
 
-            // A Dictionary<K, V> is walked with its own struct enumerator; any other source through IEnumerable.
+            // A Dictionary<K, V> is walked with its own struct enumerator; an ImmutableArray through its indexer (a struct, so
+            // "Immutable" and tested with IsDefault); any other source through IEnumerable.
             bool plainDictionary = sourceCore is INamedTypeSymbol named && named.OriginalDefinition.ToDisplayString() == "System.Collections.Generic.Dictionary<TKey, TValue>";
             string parameterType = plainDictionary
                 ? $"global::System.Collections.Generic.Dictionary<{FqN(sourceKey)}, {FqN(sourceValue)}>?"
-                : $"global::System.Collections.Generic.IEnumerable<{FqN(sourceElement)}>?";
-            string key = $"dict|{parameterType}|{FqN(targetKey)}|{FqN(targetValue)}";
+                : IsImmutableArray(sourceCore)
+                    ? $"global::System.Collections.Immutable.ImmutableArray<{FqN(sourceElement)}>"
+                    : $"global::System.Collections.Generic.IEnumerable<{FqN(sourceElement)}>?";
+            string sourceKind = IsImmutableArray(sourceCore) ? "Immutable" : "Enumerable";
+            string key = $"dict|{kind}|{parameterType}|{FqN(targetKey)}|{FqN(targetValue)}";
             string args = ctx.Helpers.TypeArguments;
+            string argument = SourceArgument(sourceType, sourceCore, expression);
             if (!ctx.Helpers.TryGet(key, out string name, out _, out _))
             {
                 int mark = ctx.Helpers.Mark;
@@ -669,13 +713,15 @@ namespace Transformations.Mapping.Generator
                     return null;
                 }
 
-                ctx.Helpers.Complete(key, new HelperModel(name, HelperKind.Dictionary, parameterType,
-                    $"global::System.Collections.Generic.Dictionary<{FqN(targetKey)}, {FqN(targetValue)}>", true, "dictionary", "dictionary",
+                string returnType = kind == "ImmutableDictionary"
+                    ? $"global::System.Collections.Immutable.ImmutableDictionary<{FqN(targetKey)}, {FqN(targetValue)}>"
+                    : $"global::System.Collections.Generic.Dictionary<{FqN(targetKey)}, {FqN(targetValue)}>";
+                ctx.Helpers.Complete(key, new HelperModel(name, HelperKind.Dictionary, parameterType, returnType, true, "dictionary", "dictionary",
                     elementExpression: valueConversion.Expression, keyExpression: keyConversion.Expression, elementType: FqN(sourceElement),
-                    elementTargetType: FqN(targetValue), targetKind: "Dictionary"), null);
+                    elementTargetType: FqN(targetValue), targetKind: kind, sourceKind: sourceKind, keyTargetType: FqN(targetKey)), null);
             }
 
-            return new Conversion($"{name}{args}({expression})", ConversionKind.Helper, null);
+            return new Conversion($"{name}{args}({argument})", ConversionKind.Helper, null);
         }
 
         // ── Nested objects ───────────────────────────────────────────────────

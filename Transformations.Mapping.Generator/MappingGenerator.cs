@@ -1982,13 +1982,16 @@ namespace Transformations.Mapping.Generator
                         break;
 
                     case HelperKind.Dictionary:
-                        sb.AppendLine($"{body}if (source == null) return null!;");
-                        sb.AppendLine($"{body}var result = new {helper.ReturnType}();");
+                        bool immutableDictionary = helper.TargetKind == "ImmutableDictionary";
+                        sb.AppendLine($"{body}if ({NullTest(helper)}) return {NullValue(helper)};");
+                        sb.AppendLine(immutableDictionary
+                            ? $"{body}var result = global::System.Collections.Immutable.ImmutableDictionary.CreateBuilder<{helper.KeyTargetType}, {helper.ElementTargetType}>();"
+                            : $"{body}var result = new {helper.ReturnType}();");
                         sb.AppendLine($"{body}foreach (var item in source)");
                         sb.AppendLine($"{body}{{");
                         sb.AppendLine($"{body}    result[{Receiver.Render(helper.KeyExpression!, "item.Key")}] = {Receiver.Render(helper.ElementExpression!, "item.Value")};");
                         sb.AppendLine($"{body}}}");
-                        sb.AppendLine($"{body}return result;");
+                        sb.AppendLine(immutableDictionary ? $"{body}return result.ToImmutable();" : $"{body}return result;");
                         break;
 
                     case HelperKind.EnumByName:
@@ -2013,18 +2016,34 @@ namespace Transformations.Mapping.Generator
             }
         }
 
+        /// <summary>The null test on a helper's parameter. An ImmutableArray is a struct: its null is the default value, tested with IsDefault.</summary>
+        private static string NullTest(HelperModel helper) => helper.SourceKind == "Immutable" ? "source.IsDefault" : "source == null";
+
+        /// <summary>What a helper returns for a null source: the default value for an ImmutableArray (a struct), null for everything else.</summary>
+        private static string NullValue(HelperModel helper) => helper.TargetKind == "ImmutableArray" ? "default" : "null!";
+
+        private static bool IsImmutableCollectionTarget(string kind)
+            => kind == "ImmutableArray" || kind == "ImmutableList" || kind == "ImmutableHashSet";
+
         private static void EmitCollectionHelperBody(StringBuilder sb, HelperModel helper, string body)
         {
             string element = Receiver.Render(helper.ElementExpression!, "item");
             string list = $"global::System.Collections.Generic.List<{helper.ElementTargetType}>";
-            sb.AppendLine($"{body}if (source == null) return null!;");
+            sb.AppendLine($"{body}if ({NullTest(helper)}) return {NullValue(helper)};");
+
+            if (IsImmutableCollectionTarget(helper.TargetKind))
+            {
+                EmitImmutableCollectionBody(sb, helper, body, element);
+                return;
+            }
 
             // A list, an array or an indexable collection is walked by index: no enumerator is allocated, and the size is
             // known up front for the result's capacity.
             if (helper.SourceKind != "Enumerable")
             {
                 string items = helper.SourceKind == "List" ? "items" : "source";
-                string count = helper.SourceKind == "Array" ? "source.Length" : helper.SourceKind == "List" ? "items.Length" : "source.Count";
+                string count = helper.SourceKind == "Array" || helper.SourceKind == "Immutable" ? "source.Length"
+                    : helper.SourceKind == "List" ? "items.Length" : "source.Count";
                 if (helper.SourceKind == "List")
                 {
                     sb.AppendLine($"{body}var items = global::System.Runtime.InteropServices.CollectionsMarshal.AsSpan(source);");
@@ -2085,6 +2104,52 @@ namespace Transformations.Mapping.Generator
                     sb.AppendLine($"{body}return result;");
                     break;
             }
+        }
+
+        /// <summary>
+        /// An ImmutableArray, ImmutableList or ImmutableHashSet is filled through its builder and finished with it. The
+        /// builder of an ImmutableArray is sized up front when the source's count is known, and handed over with MoveToImmutable.
+        /// </summary>
+        private static void EmitImmutableCollectionBody(StringBuilder sb, HelperModel helper, string body, string element)
+        {
+            bool indexed = helper.SourceKind != "Enumerable";
+            string items = helper.SourceKind == "List" ? "items" : "source";
+            string count = helper.SourceKind == "Array" || helper.SourceKind == "Immutable" ? "source.Length"
+                : helper.SourceKind == "List" ? "items.Length" : "source.Count";
+            string elementType = helper.ElementTargetType;
+            string create = helper.TargetKind switch
+            {
+                "ImmutableArray" => indexed
+                    ? $"global::System.Collections.Immutable.ImmutableArray.CreateBuilder<{elementType}>({count})"
+                    : $"global::System.Collections.Immutable.ImmutableArray.CreateBuilder<{elementType}>()",
+                "ImmutableList" => $"global::System.Collections.Immutable.ImmutableList.CreateBuilder<{elementType}>()",
+                _ => $"global::System.Collections.Immutable.ImmutableHashSet.CreateBuilder<{elementType}>()",
+            };
+            string finish = helper.TargetKind == "ImmutableArray" ? "MoveToImmutable()" : "ToImmutable()";
+
+            if (indexed && helper.SourceKind == "List")
+            {
+                sb.AppendLine($"{body}var items = global::System.Runtime.InteropServices.CollectionsMarshal.AsSpan(source);");
+            }
+
+            sb.AppendLine($"{body}var result = {create};");
+            if (indexed)
+            {
+                sb.AppendLine($"{body}for (int i = 0; i < {count}; i++)");
+                sb.AppendLine($"{body}{{");
+                sb.AppendLine($"{body}    var item = {items}[i];");
+                sb.AppendLine($"{body}    result.Add({element});");
+                sb.AppendLine($"{body}}}");
+            }
+            else
+            {
+                sb.AppendLine($"{body}foreach (var item in source)");
+                sb.AppendLine($"{body}{{");
+                sb.AppendLine($"{body}    result.Add({element});");
+                sb.AppendLine($"{body}}}");
+            }
+
+            sb.AppendLine($"{body}return result.{finish};");
         }
 
         private static string SanitizeIdentifier(string value)

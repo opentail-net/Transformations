@@ -49,6 +49,8 @@ namespace Transformations.Mapping.Tests
             "System.Collections.Generic.List<System.Collections.Generic.List<Inner>>", "System.Collections.Generic.List<System.Collections.Generic.List<InnerDto>>",
             "System.Collections.Generic.Dictionary<string, int>", "System.Collections.Generic.Dictionary<string, Inner>", "System.Collections.Generic.Dictionary<string, InnerDto>",
             "System.Collections.Generic.IReadOnlyDictionary<string, long>", "System.Collections.Generic.HashSet<E1>", "System.Collections.Generic.HashSet<E2>",
+            "System.Collections.Immutable.ImmutableArray<int>", "System.Collections.Immutable.ImmutableArray<Inner>", "System.Collections.Immutable.ImmutableArray<Inner>?",
+            "System.Collections.Immutable.ImmutableList<InnerDto>", "System.Collections.Immutable.ImmutableHashSet<E1>", "System.Collections.Immutable.ImmutableDictionary<string, Inner>",
         };
 
         private static string Property(int source, int target) => $"P_{source}_{target}";

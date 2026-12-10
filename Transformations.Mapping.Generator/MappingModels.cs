@@ -322,10 +322,13 @@ namespace Transformations.Mapping.Generator
         /// <summary>Collection and dictionary: the element type as written in <c>foreach</c>, and the target container kind.</summary>
         public string ElementType { get; }
         public string ElementTargetType { get; }
+        /// <summary>Dictionary: the key type of the target, as written in a builder's type arguments.</summary>
+        public string KeyTargetType { get; }
         public string TargetKind { get; }
         /// <summary>
         /// Collection: how the source is walked, so that no enumerator is allocated: "List" (a span over the list), "Array",
-        /// "Indexed" (an indexer over IReadOnlyList or IList) or "Enumerable" (foreach). Dictionary: "Dictionary" or "Enumerable".
+        /// "Indexed" (an indexer over IReadOnlyList or IList), "Immutable" (an ImmutableArray, a struct tested with IsDefault)
+        /// or "Enumerable" (foreach). Dictionary: "Immutable" or "Enumerable".
         /// </summary>
         public string SourceKind { get; }
         /// <summary>Enum by name: <c>sourceMember => targetMember</c> pairs. Enum parse: unused.</summary>
@@ -342,9 +345,10 @@ namespace Transformations.Mapping.Generator
             List<PropertyMapping>? properties = null, string? elementExpression = null, string? keyExpression = null,
             string elementType = "", string elementTargetType = "", string targetKind = "", string sourceKind = "Enumerable",
             List<string>? enumSourceMembers = null, List<string>? enumTargetMembers = null, List<string>? unmappedTargetProperties = null,
-            List<ConstructorArgument>? arguments = null)
+            List<ConstructorArgument>? arguments = null, string keyTargetType = "")
         {
             Arguments = arguments ?? new List<ConstructorArgument>();
+            KeyTargetType = keyTargetType;
             Name = name;
             Kind = kind;
             ParameterType = parameterType;
@@ -377,6 +381,7 @@ namespace Transformations.Mapping.Generator
                 && KeyExpression == other.KeyExpression
                 && ElementType == other.ElementType
                 && ElementTargetType == other.ElementTargetType
+                && KeyTargetType == other.KeyTargetType
                 && TargetKind == other.TargetKind
                 && SourceKind == other.SourceKind
                 && ModelEquality.SequenceEqual(Properties, other.Properties)
