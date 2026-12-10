@@ -74,7 +74,7 @@ namespace Transformations.Tests
 
         [Test]
         public void ContainsIgnoreCase_NullElement_DoesNotThrow()
-            => Assert.That(new string?[] { null, "x" }.ContainsIgnoreCase("X"), Is.True);
+            => Assert.That(new string[] { null!, "x" }.ContainsIgnoreCase("X"), Is.True);
 
         [Test]
         public void ReadToEnd_LeavesStreamOpen()

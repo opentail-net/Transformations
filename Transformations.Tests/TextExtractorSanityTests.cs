@@ -520,7 +520,7 @@ public class TextExtractorSanityTests
     [Test]
     public void NullContent_ReturnsFailure()
     {
-        var result = _extractor.GetText("test.txt", (byte[])null);
+        var result = _extractor.GetText("test.txt", (byte[])null!);
 
         Assert.That(result.IsSuccess, Is.False);
         Assert.That(result.ErrorMessage, Does.Contain("empty"));

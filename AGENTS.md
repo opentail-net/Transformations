@@ -14,7 +14,7 @@ Run from the git root (where `Transformations.sln` lives).
 
 ```bash
 dotnet build Transformations.sln                 # build all (multi-targets net8.0;net9.0;net10.0;net11.0)
-dotnet test  Transformations.sln                 # run all test projects (NUnit 4)
+dotnet test  Transformations.sln                 # run all test projects (NUnit 4); CI runs every test project
 
 # run a single test project
 dotnet test Transformations.Tests/Transformations.Tests.csproj
@@ -42,7 +42,9 @@ The solution is split into layered packages with a strict dependency direction (
 - **`Transformations.Core`** — foundation. Strings, collections, conversion (`BasicTypeConverter`, `BitConvertor`), dates/holidays, files, diagnostics (`.Trace()`), batching, resilience (`Resilience.Retry`). Has no external dependencies. **Keep Core free of ASP.NET Core** — that separation is the whole point of the package split.
 - **`Transformations.Data`** — `DataRow`/`DataReader`/`DataTable`, SQL parameters, CSV export. Depends on Core. Only external dep is `Microsoft.Data.SqlClient`.
 - **`Transformations.Web`** — HTTP, session, cookies, query strings, `SelectList` helpers. Adds the ASP.NET Core dependency.
-- **`Transformations.Dapper`** / **`Transformations.EntityFramework`** — resilient query / `SaveChanges` wrappers with transient SQL-fault detection.
+- **`Transformations.Sql`** — `SqlTransientFaultDetector.IsTransient`: SQL Server transient-fault classification shared by the Dapper and EF packages. Depends on `Microsoft.Data.SqlClient`.
+- **`Transformations.Dapper`** / **`Transformations.EntityFramework`** — resilient query / `SaveChanges` wrappers with transient SQL-fault detection (via `Transformations.Sql`).
+- **`Transformations.Audio`** — PCM `float[]` audio: resamplers behind one interface, downmixing, levels/normalization, limiting, fades, PCM16 and WAV IO. Depends on NAudio. `Transformations.Audio.Fidelity` produces the fidelity reports; rejected resampler experiments are kept as `.cs.old` under `Resampler/Experimental/Rejected` (do not delete or rename them).
 - **`Transformations`** — the all-in-one meta package that rolls up the above.
 - **`Transformations.TextExtractor`** (`Transformations.Text.csproj`) — text extraction helpers.
 

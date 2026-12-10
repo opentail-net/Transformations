@@ -217,7 +217,7 @@ namespace Transformations.Tests
             object? nullValue = null;
 
             Assert.That(value.IsNotNull(), Is.True);
-            Assert.That(nullValue.IsNull(), Is.True);
+            Assert.That(nullValue!.IsNull(), Is.True);
 
             int hash = Helper.ComputeHash("hello");
             int hashAgain = Helper.ComputeHash("hello");

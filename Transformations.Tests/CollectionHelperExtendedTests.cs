@@ -108,7 +108,7 @@ namespace Transformations.Tests
         public void HasItems_NullList_ReturnsFalse()
         {
             //// Act
-            bool actual = ((List<int>?)null).HasItems();
+            bool actual = ((List<int>?)null)!.HasItems();
 
             //// Assert
             Assert.That(actual, Is.False);

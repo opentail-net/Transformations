@@ -13,7 +13,7 @@ namespace Transformations.Tests
         [TestCase(null, false, '\0')]
         public void TryToChar_CoversNullAndTruncationBranches(string? input, bool expectedSuccess, char expectedValue)
         {
-            bool success = input.TryToChar(out char result);
+            bool success = input!.TryToChar(out char result);
 
             Assert.That(success, Is.EqualTo(expectedSuccess));
             Assert.That(result, Is.EqualTo(expectedValue));

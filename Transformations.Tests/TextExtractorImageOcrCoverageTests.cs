@@ -428,7 +428,7 @@ public class TextExtractorImageOcrCoverageTests
             var slide = doc.PresentationPart!.SlideParts.First();
             var part = slide.AddImagePart(ImagePartType.Png);
             part.FeedData(new MemoryStream(image));
-            slide.Slide.CommonSlideData!.ShapeTree!.Append(new P.Picture(
+            slide.Slide!.CommonSlideData!.ShapeTree!.Append(new P.Picture(
                 new P.NonVisualPictureProperties(new P.NonVisualDrawingProperties { Id = 9U, Name = "pic", Hidden = hidden ? true : null },
                     new P.NonVisualPictureDrawingProperties(), new P.ApplicationNonVisualDrawingProperties()),
                 new P.BlipFill(new A.Blip { Embed = slide.GetIdOfPart(part) }),

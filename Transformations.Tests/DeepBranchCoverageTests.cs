@@ -507,7 +507,7 @@ namespace Transformations.Tests
 
             // WithDefault
             string? nullStr = null;
-            Assert.That(nullStr.WithDefault("fallback"), Is.EqualTo("fallback"));
+            Assert.That(nullStr!.WithDefault("fallback"), Is.EqualTo("fallback"));
             Assert.That("value".WithDefault("fallback"), Is.EqualTo("value"));
 
             // In (string with separator)

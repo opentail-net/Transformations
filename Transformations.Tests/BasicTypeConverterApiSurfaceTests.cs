@@ -23,8 +23,8 @@ namespace Transformations.Tests
         [TestCase(null, false, 'X')]
         public void ToChar_Wrapper_FollowsTryToCharSemantics(string? input, bool expectedSuccess, char expected)
         {
-            char actual = input.ToChar(defaultValue: 'X', allowTruncating: true);
-            bool success = input.TryToChar(out char result, defaultValue: 'X', allowTruncating: true);
+            char actual = input!.ToChar(defaultValue: 'X', allowTruncating: true);
+            bool success = input!.TryToChar(out char result, defaultValue: 'X', allowTruncating: true);
 
             Assert.That(success, Is.EqualTo(expectedSuccess));
             Assert.That(actual, Is.EqualTo(expected));

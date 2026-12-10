@@ -47,7 +47,7 @@ namespace Transformations.Tests
         public void TryConvertBitsTo_Primitives_NullOrEmpty_ReturnFalseAndDefaults()
         {
             byte[] empty = Array.Empty<byte>();
-            byte[]? nullBytes = null;
+            byte[] nullBytes = null!;
 
             Assert.That(empty.TryConvertBitsToBool(out bool b, useDefault: true), Is.False);
             Assert.That(b, Is.True);
@@ -99,7 +99,7 @@ namespace Transformations.Tests
         public void ConvertBitsToChar_ValidAndInvalidPaths_AreCovered()
         {
             char valid = BitConverter.GetBytes('Q').ConvertBitsToChar(reverseLittleEndianIfApplicable: false);
-            char fallback = ((byte[]?)null).ConvertBitsToChar(useDefault: 'X');
+            char fallback = ((byte[]?)null)!.ConvertBitsToChar(useDefault: 'X');
 
             Assert.That(valid, Is.EqualTo('Q'));
             Assert.That(fallback, Is.EqualTo('X'));

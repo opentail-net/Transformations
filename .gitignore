@@ -481,3 +481,7 @@ $RECYCLE.BIN/
 
 # Vim temporary swap files
 *.swp
+
+# Claude Code session state and ad-hoc diff dumps
+**/.claude/scheduled_tasks.lock
+/recent_changes*.diff
