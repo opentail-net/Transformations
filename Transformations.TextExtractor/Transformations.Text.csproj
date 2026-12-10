@@ -41,4 +41,11 @@
 		<None Include="README.md" Pack="true" PackagePath="\" />
 	</ItemGroup>
 
+	<!-- MimeKit and MSGReader pull in System.Security.Cryptography.Pkcs 10.0.13 on net8.0/net9.0, and with it
+	     Microsoft.Bcl.Cryptography 10.0.13 (CVE-2026-128145, GHSA-jhxf-6qff-p2jg, DoS; fixed in 10.0.16). net10.0+ use the
+	     framework's copy. -->
+	<ItemGroup Condition="'$(TargetFramework)' == 'net8.0' Or '$(TargetFramework)' == 'net9.0'">
+		<PackageReference Include="Microsoft.Bcl.Cryptography" Version="10.0.16" />
+	</ItemGroup>
+
 </Project>
