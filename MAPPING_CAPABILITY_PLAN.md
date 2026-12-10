@@ -16,8 +16,8 @@
 - [x] Verify nested partial classes
 - [x] Verify multiple `[MapTo<T>]` targets
 - [x] Verify inherited properties
-- [ ] Verify nullable mismatch handling
-- [ ] Verify unsupported conversion handling
+- [x] Verify nullable mismatch handling — *checked 2026-12-10 against the tests: a nullable reference into a non-nullable member reports `TXMAP006` (`Generator_NullableSourceToNonNullableTarget_ReportsDiagnostic`); a nullable value into a non-nullable value falls back to its default (`Reverse_OfNullableInt_FallsBackToDefaultInsteadOfFailing`); the type matrix compiles warning-free with nullable on and off.*
+- [x] Verify unsupported conversion handling — *checked 2026-12-10: `TXMAP002` (`Generator_UnsupportedConversion_ReportsDiagnostic`), and the type matrix asserts some pairs are reported unsupported rather than emitted. Mapping suite: 273 passed on net10.0 and net11.0.*
 - [x] Verify unmapped required-member diagnostics
 - [x] Add focused generator tests for each completed case
 
