@@ -57,7 +57,10 @@ namespace Transformations.Audio.Resampler.Experimental
 
             int inputFrames = inputData.Length / channels;
             // Compute output frame count based on the sample rate ratio.
-            int outputFrames = (int)Math.Round((double)inputFrames * outRate / inRate);
+            int outputFrames = ResampleGuard.OutputFrames(Math.Round((double)inputFrames * outRate / inRate), channels);
+            if (outputFrames == 0)
+                return Array.Empty<float>();
+
             float[] output = new float[outputFrames * channels];
 
             // Compute the ratio between input and output frames.
@@ -115,11 +118,13 @@ namespace Transformations.Audio.Resampler.Experimental
         /// </summary>
         /// <param name="inputData">Input interleaved audio samples.</param>
         /// <param name="inFormat">The <see cref="WaveFormat"/> describing the input.</param>
-        /// <param name="outFormat">The <see cref="WaveFormat"/> describing the output.</param>
+        /// <param name="outFormat">The <see cref="WaveFormat"/> describing the output. Its channel count must equal the input channel count.</param>
         /// <returns>Resampled interleaved audio samples.</returns>
+        /// <exception cref="ArgumentException">Thrown if the input and output channel counts differ.</exception>
         public float[] Resample(float[] inputData, WaveFormat inFormat, WaveFormat outFormat)
         {
-            return Resample(inputData, inFormat.SampleRate, outFormat.SampleRate, inFormat.Channels);
+            int channels = ResampleGuard.MatchingChannels(inFormat, outFormat);
+            return Resample(inputData, inFormat.SampleRate, outFormat.SampleRate, channels);
         }
     }
 }

@@ -23,13 +23,22 @@ public class PdfExtractor : ITextExtractor
     public string ExtractText(byte[] fileData, ExtractionOptions? options)
     {
         using var stream = new MemoryStream(fileData);
-        return ExtractFromStream(stream, options);
+        return ExtractFromPdfStream(stream, options);
     }
 
     /// <summary>
     /// Extracts text directly from a stream, optionally tracking page numbers.
     /// </summary>
+    /// <remarks>
+    /// The stream is buffered first and limited by <see cref="ExtractionOptions.MaxInputBytes"/> (default 256 MB), as the other stream overloads are.
+    /// </remarks>
     public string ExtractFromStream(Stream stream, ExtractionOptions? options = null)
+    {
+        using var buffered = new MemoryStream(ExtractionGuard.ReadInput(stream, options));
+        return ExtractFromPdfStream(buffered, options);
+    }
+
+    private string ExtractFromPdfStream(Stream stream, ExtractionOptions? options)
     {
         var sb = new StringBuilder();
         int start = options?.StartPage ?? 1;

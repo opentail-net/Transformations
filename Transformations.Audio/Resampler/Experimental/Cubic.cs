@@ -46,11 +46,13 @@ namespace Transformations.Audio.Resampler.Experimental
         /// </summary>
         /// <param name="inputData">Interleaved audio samples as a float array.</param>
         /// <param name="inFormat">The <see cref="WaveFormat"/> describing the input sample rate and channel count.</param>
-        /// <param name="outFormat">The <see cref="WaveFormat"/> describing the desired output sample rate and channel count.</param>
+        /// <param name="outFormat">The <see cref="WaveFormat"/> describing the desired output sample rate. Its channel count must equal the input channel count.</param>
         /// <returns>Resampled interleaved audio data as a float array.</returns>
+        /// <exception cref="ArgumentException">Thrown if the input and output channel counts differ.</exception>
         public float[] Resample(float[] inputData, WaveFormat inFormat, WaveFormat outFormat)
         {
-            return Resample(inputData, inFormat.SampleRate, outFormat.SampleRate, inFormat.Channels);
+            int channels = ResampleGuard.MatchingChannels(inFormat, outFormat);
+            return Resample(inputData, inFormat.SampleRate, outFormat.SampleRate, channels);
         }
 
         /// <summary>
@@ -69,7 +71,7 @@ namespace Transformations.Audio.Resampler.Experimental
 
             float ratio = (float)inRate / outRate;
             int inputFrames = inputData.Length / channels;
-            int outputFrames = (int)(inputFrames / ratio);
+            int outputFrames = ResampleGuard.OutputFrames(Math.Floor(inputFrames / ratio), channels);
             if (outputFrames == 0)
                 return Array.Empty<float>();
 

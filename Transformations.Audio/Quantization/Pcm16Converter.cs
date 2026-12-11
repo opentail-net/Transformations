@@ -13,6 +13,7 @@ public static class Pcm16Converter
     /// <summary>
     /// Converts normalized floating-point PCM samples to signed 16-bit samples.
     /// </summary>
+    /// <remarks>NaN samples become silence (0). Infinite samples clamp to full scale (within 1 LSB when TPDF dither is on).</remarks>
     /// <param name="samples">Interleaved normalized PCM samples, commonly in the range -1 to 1.</param>
     /// <returns>Signed 16-bit PCM samples.</returns>
     public static short[] ToInt16(ReadOnlySpan<float> samples)
@@ -21,6 +22,7 @@ public static class Pcm16Converter
     /// <summary>
     /// Converts normalized floating-point PCM samples to signed 16-bit samples.
     /// </summary>
+    /// <remarks>NaN samples become silence (0). Infinite samples clamp to full scale (within 1 LSB when TPDF dither is on).</remarks>
     /// <param name="samples">Interleaved normalized PCM samples, commonly in the range -1 to 1.</param>
     /// <param name="options">Conversion options.</param>
     /// <returns>Signed 16-bit PCM samples.</returns>
@@ -36,6 +38,7 @@ public static class Pcm16Converter
     /// <summary>
     /// Converts normalized floating-point PCM samples to signed 16-bit samples in a caller-provided buffer.
     /// </summary>
+    /// <remarks>NaN samples become silence (0). Infinite samples clamp to full scale (within 1 LSB when TPDF dither is on).</remarks>
     /// <param name="samples">Interleaved normalized PCM samples, commonly in the range -1 to 1.</param>
     /// <param name="output">Destination signed 16-bit PCM samples.</param>
     /// <param name="options">Conversion options.</param>
@@ -65,6 +68,7 @@ public static class Pcm16Converter
     /// <summary>
     /// Converts normalized floating-point PCM samples to little-endian signed 16-bit PCM bytes.
     /// </summary>
+    /// <remarks>NaN samples become silence (0). Infinite samples clamp to full scale (within 1 LSB when TPDF dither is on).</remarks>
     /// <param name="samples">Interleaved normalized PCM samples, commonly in the range -1 to 1.</param>
     /// <param name="options">Conversion options.</param>
     /// <returns>Little-endian signed 16-bit PCM bytes.</returns>
@@ -87,6 +91,11 @@ public static class Pcm16Converter
         double silenceThreshold,
         XorShift32 random)
     {
+        if (float.IsNaN(sample))
+        {
+            return 0;
+        }
+
         var clamped = Math.Clamp((double)sample, -1, 1);
         var scaled = clamped < 0 ? clamped * NegativeScale : clamped * PositiveScale;
 

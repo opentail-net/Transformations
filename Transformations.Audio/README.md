@@ -87,8 +87,10 @@ WavePcm16Data roundTrip = WavePcm16Reader.Read(wav);
 Or resolve rates/channels from `NAudio.Wave.WaveFormat` directly:
 
 ```csharp
-float[] output = Sinc.Resample(input, inFormat, outFormat);
+float[] output = ResamplerFactory.Create(ResampleAlgorithm.Sinc).Resample(input, inFormat, outFormat);
 ```
+
+Both formats must have the same channel count. Resamplers change the sample rate only, so convert channels first with `Downmixer` or `DownmixExtensions` (`Transformations.Audio.Channels`).
 
 Extension-method form, including `Span<float>`/`Memory<float>` overloads:
 

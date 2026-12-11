@@ -38,8 +38,9 @@ namespace Transformations.Audio.Resampler
         /// </summary>
         /// <param name="inputData">Interleaved audio samples.</param>
         /// <param name="inFormat">The <see cref="WaveFormat"/> describing the input.</param>
-        /// <param name="outFormat">The <see cref="WaveFormat"/> describing the desired output.</param>
+        /// <param name="outFormat">The <see cref="WaveFormat"/> describing the desired output. Its channel count must equal the input channel count.</param>
         /// <returns>Resampled interleaved audio data.</returns>
+        /// <exception cref="ArgumentException">Thrown if the input and output channel counts differ.</exception>
         public static float[] Resample(float[] inputData, WaveFormat inFormat, WaveFormat outFormat)
         {
             return _instance.Resample(inputData, inFormat, outFormat);
@@ -57,14 +58,14 @@ namespace Transformations.Audio.Resampler
         /// </summary>
         /// <param name="inputData">Interleaved audio samples.</param>
         /// <param name="inFormat">The <see cref="WaveFormat"/> describing the input.</param>
-        /// <param name="outFormat">The <see cref="WaveFormat"/> describing the desired output.</param>
+        /// <param name="outFormat">The <see cref="WaveFormat"/> describing the desired output. Its channel count must equal the input channel count.</param>
         /// <returns>Resampled interleaved audio data.</returns>
+        /// <exception cref="ArgumentNullException">Thrown if either <paramref name="inFormat"/> or <paramref name="outFormat"/> is null.</exception>
+        /// <exception cref="ArgumentException">Thrown if the input and output channel counts differ.</exception>
         public float[] Resample(float[] inputData, WaveFormat inFormat, WaveFormat outFormat)
         {
-            if (inFormat == null || outFormat == null)
-                throw new ArgumentNullException("Both input and output WaveFormat must be provided.");
-
-            return Resample(inputData, inFormat.SampleRate, outFormat.SampleRate, inFormat.Channels);
+            int channels = ResampleGuard.MatchingChannels(inFormat, outFormat);
+            return Resample(inputData, inFormat.SampleRate, outFormat.SampleRate, channels);
         }
 
         /// <summary>
@@ -89,7 +90,7 @@ namespace Transformations.Audio.Resampler
                 return (float[])inputData.Clone();
 
             int inputFrames = inputData.Length / channels;
-            int outputFrames = (int)Math.Round(inputFrames * (double)outRate / inRate);
+            int outputFrames = ResampleGuard.OutputFrames(Math.Round(inputFrames * (double)outRate / inRate), channels);
             if (outputFrames == 0)
                 return Array.Empty<float>();
 

@@ -14,6 +14,13 @@ namespace Transformations.Audio.Resampler
         /// <summary>
         /// Resample audio using a specific kernel half-width (manually controlled).
         /// </summary>
+        /// <param name="inputData">Interleaved audio samples.</param>
+        /// <param name="inRate">Input sample rate (Hz).</param>
+        /// <param name="outRate">Desired output sample rate (Hz).</param>
+        /// <param name="channels">Number of interleaved channels.</param>
+        /// <param name="kernelHalfWidth">Kernel half-width, from 1 to 1024. Larger values give sharper filtering at higher CPU cost.</param>
+        /// <exception cref="ArgumentOutOfRangeException">Thrown when <paramref name="kernelHalfWidth"/> is outside 1 to 1024.</exception>
+        /// <exception cref="ArgumentException">Thrown when the arguments are invalid or the output would be too large for one array.</exception>
         public static float[] Resample(float[] inputData, int inRate, int outRate, int channels, int kernelHalfWidth = 10)
         {
             return resampler.Resample(inputData, inRate, outRate, channels, kernelHalfWidth);
@@ -22,6 +29,8 @@ namespace Transformations.Audio.Resampler
         /// <summary>
         /// Resample audio using a predefined quality level.
         /// </summary>
+        /// <exception cref="ArgumentOutOfRangeException">Thrown when <paramref name="quality"/> is not a defined value (its kernel half-width falls outside 1 to 1024).</exception>
+        /// <exception cref="ArgumentException">Thrown when the arguments are invalid or the output would be too large for one array.</exception>
         public static float[] Resample(float[] inputData, int inRate, int outRate, int channels, ResampleQuality quality)
         {
             return resampler.Resample(inputData, inRate, outRate, channels, (int)quality);
@@ -54,6 +63,22 @@ namespace Transformations.Audio.Resampler
         protected static readonly ConcurrentDictionary<KernelKey, Lazy<double[]>> kernelCache =
             new ConcurrentDictionary<KernelKey, Lazy<double[]>>();
 
+        // The shared cache above never evicts, so every distinct rate pair would keep its kernels for the life of
+        // the process. Once the shared budget (in taps, i.e. doubles) is spent, GetKernel builds kernels per call
+        // instead; they are freed with the call. 4M taps = 32 MB.
+        internal const long MaxCachedKernelTaps = 4L * 1024 * 1024;
+        private static long cachedKernelTaps;
+
+        /// <summary>Taps currently accounted for in the shared kernel cache (test hook).</summary>
+        internal static long CachedKernelTaps => Interlocked.Read(ref cachedKernelTaps);
+
+        /// <summary>Empties the shared kernel cache and resets its budget counter (test hook).</summary>
+        internal static void ClearKernelCacheForTests()
+        {
+            kernelCache.Clear();
+            Interlocked.Exchange(ref cachedKernelTaps, 0);
+        }
+
         protected readonly record struct KernelKey(int HalfWidth, int Numerator, int Denominator);
 
         public float[] Resample(float[] inputData, int inRate, int outRate, int channels, int kernelHalfWidth)
@@ -66,6 +91,11 @@ namespace Transformations.Audio.Resampler
                 throw new ArgumentException("Input data cannot be null or empty.");
             if (inputData.Length % channels != 0)
                 throw new ArgumentException("Input data length must be divisible by the number of channels.");
+            if (kernelHalfWidth < 1 || kernelHalfWidth > ResampleGuard.MaxKernelHalfWidth)
+                throw new ArgumentOutOfRangeException(nameof(kernelHalfWidth), kernelHalfWidth, $"Kernel half-width must be between 1 and {ResampleGuard.MaxKernelHalfWidth}.");
+
+            // Reject an unrepresentable output size before any work starts. Same formula as ResampleChannel.
+            _ = ResampleGuard.OutputFrames(Math.Round((inputData.Length / channels) * ((double)outRate / inRate)), channels);
 
             float[][] channelData = SplitChannels(inputData, channels);
             double ratio = (double)outRate / inRate;
@@ -99,6 +129,30 @@ namespace Transformations.Audio.Resampler
             }
 
             return weights;
+        }
+
+        /// <summary>
+        /// Returns the kernel for <paramref name="key"/>. Uses the shared cache while its tap budget lasts, then a
+        /// per-call cache so that a single call still reuses kernels without growing the shared cache.
+        /// </summary>
+        protected double[] GetKernel(KernelKey key, double frac, int kernelHalfWidth, ConcurrentDictionary<KernelKey, double[]> callCache)
+        {
+            if (kernelCache.TryGetValue(key, out var shared))
+                return shared.Value;
+
+            if (Interlocked.Read(ref cachedKernelTaps) < MaxCachedKernelTaps)
+            {
+                // A racing factory may count an entry that GetOrAdd then discards. That over-counts, which is the safe direction.
+                return kernelCache
+                    .GetOrAdd(key, _ =>
+                    {
+                        Interlocked.Add(ref cachedKernelTaps, 2L * kernelHalfWidth);
+                        return new Lazy<double[]>(() => ComputeKernel(frac, kernelHalfWidth), true);
+                    })
+                    .Value;
+            }
+
+            return callCache.GetOrAdd(key, _ => ComputeKernel(frac, kernelHalfWidth));
         }
 
         protected static int Gcd(int a, int b)
@@ -173,8 +227,13 @@ namespace Transformations.Audio.Resampler
         /// <summary>
         /// Resample using WaveFormat inputs and default (Balanced) quality.
         /// </summary>
+        /// <exception cref="ArgumentNullException">Thrown if either <paramref name="inFormat"/> or <paramref name="outFormat"/> is null.</exception>
+        /// <exception cref="ArgumentException">Thrown if the input and output channel counts differ.</exception>
         public float[] Resample(float[] inputData, WaveFormat inFormat, WaveFormat outFormat)
-            => Resample(inputData, inFormat.SampleRate, outFormat.SampleRate, inFormat.Channels, (int)ResampleQuality.Balanced);
+        {
+            int channels = ResampleGuard.MatchingChannels(inFormat, outFormat);
+            return Resample(inputData, inFormat.SampleRate, outFormat.SampleRate, channels, (int)ResampleQuality.Balanced);
+        }
 
         protected override double ComputeKernelWeight(double x, int L)
             => ProcessSinc(x) * HannWindow(x, L);
@@ -216,6 +275,8 @@ namespace Transformations.Audio.Resampler
             for (int i = 0; i < paddedChannel.Length; i++)
                 paddedChannelDouble[i] = paddedChannel[i];
 
+            var callCache = new ConcurrentDictionary<KernelKey, double[]>();
+
             Parallel.For(0, outputLength, i =>
             {
                 // Exact position: i/ratio == i * inRate/outRate == i * p/q (p,q reduced,
@@ -242,9 +303,7 @@ namespace Transformations.Audio.Resampler
                     key = new KernelKey(kernelHalfWidth, redRem, redQ);
                 }
 
-                double[] kernel = kernelCache
-                    .GetOrAdd(key, _ => new Lazy<double[]>(() => ComputeKernel(frac, kernelHalfWidth), true))
-                    .Value;
+                double[] kernel = GetKernel(key, frac, kernelHalfWidth, callCache);
 
                 double sum = 0.0;
                 double weightSum = 0.0;

@@ -15,6 +15,10 @@ namespace Transformations.Audio.Resampler
         /// var resampler = ResamplerFactory.Create(ResampleAlgorithm.Linear);
         /// float[] output = resampler.Resample(inputData, 48000, 44100, 2);
         /// </example>
+        // Kept rather than deleted: removing a public type is a breaking change (see DEPRECATION_POLICY.md).
+        // It is a duplicate in the wrong namespace, and nothing in the repo references it.
+        [Obsolete("Duplicate in the wrong namespace (Transformations.Audio.Resampler.Transformations.Audio.Resampler). Use Transformations.Audio.Resampler.ResamplerFactory instead.")]
+        [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
         public static class ResamplerFactory
         {
             /// <summary>

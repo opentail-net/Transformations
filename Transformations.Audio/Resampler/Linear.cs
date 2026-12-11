@@ -30,15 +30,14 @@ namespace Transformations.Audio.Resampler
         /// </summary>
         /// <param name="inputData">Interleaved audio samples as a float array.</param>
         /// <param name="inFormat">The <see cref="WaveFormat"/> describing the input sample rate and channel count.</param>
-        /// <param name="outFormat">The <see cref="WaveFormat"/> describing the desired output sample rate and channel count.</param>
+        /// <param name="outFormat">The <see cref="WaveFormat"/> describing the desired output sample rate. Its channel count must equal the input channel count.</param>
         /// <returns>Resampled interleaved audio data as a float array.</returns>
         /// <exception cref="ArgumentNullException">Thrown if either <paramref name="inFormat"/> or <paramref name="outFormat"/> is null.</exception>
+        /// <exception cref="ArgumentException">Thrown if the input and output channel counts differ.</exception>
         public float[] Resample(float[] inputData, WaveFormat inFormat, WaveFormat outFormat)
         {
-            if (inFormat == null || outFormat == null)
-                throw new ArgumentNullException("Both input and output WaveFormat must be provided.");
-
-            return Resample(inputData, inFormat.SampleRate, outFormat.SampleRate, inFormat.Channels);
+            int channels = ResampleGuard.MatchingChannels(inFormat, outFormat);
+            return Resample(inputData, inFormat.SampleRate, outFormat.SampleRate, channels);
         }
 
         /// <summary>
@@ -69,7 +68,7 @@ namespace Transformations.Audio.Resampler
             double ratio = (double)inRate / outRate;
 
             int inputFrames = inputData.Length / channels;
-            int outputFrames = (int)(inputFrames / ratio); // How many frames we'll have in the output
+            int outputFrames = ResampleGuard.OutputFrames(Math.Floor(inputFrames / ratio), channels); // How many frames we'll have in the output
 
             // Guard against producing an empty buffer
             if (outputFrames == 0)
