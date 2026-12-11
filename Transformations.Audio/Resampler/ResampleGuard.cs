@@ -14,6 +14,12 @@ namespace Transformations.Audio.Resampler
         internal const int MaxKernelHalfWidth = 1024;
 
         /// <summary>
+        /// Tap budget shared by the static kernel caches (<see cref="BoundedKernelCache{TKey,TValue}"/>): 4M taps,
+        /// i.e. doubles, which is 32 MB. Past the budget, kernels are built per call and freed with the call.
+        /// </summary>
+        internal const long MaxCachedKernelTaps = 4L * 1024 * 1024;
+
+        /// <summary>
         /// Converts a computed output frame count to <see cref="int"/>, rejecting values that would overflow
         /// the output sample array.
         /// </summary>

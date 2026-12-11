@@ -1,5 +1,3 @@
-using System.Collections.Concurrent;
-
 namespace Transformations.Audio.Resampler.Experimental;
 
 /// <summary>
@@ -12,8 +10,21 @@ public static class FarrowResampler
     private const double DefaultBeta = 9.0;
     private const double DefaultRolloff = 0.95;
 
+    // Largest accepted Kaiser beta. Practical values are about 5 to 14; the cap keeps the window finite and the
+    // quantized cache key in int range. Note that BesselI0 sums a fixed 32 terms, so accuracy falls off above ~30.
+    private const double MaxBeta = 50.0;
+
     // Cache of Farrow coefficients: Key is (cutoff, beta, halfWidth) -> coefficients matrix [taps][4]
-    private static readonly ConcurrentDictionary<CoeffKey, double[][]> CoeffCache = new();
+    private static readonly BoundedKernelCache<CoeffKey, double[][]> CoeffCache = new(ResampleGuard.MaxCachedKernelTaps);
+
+    // The tap budget and the test hooks are shared by all static kernel caches (see BoundedKernelCache).
+    internal const long MaxCachedKernelTaps = ResampleGuard.MaxCachedKernelTaps;
+
+    /// <summary>Taps currently accounted for in the shared coefficient cache (test hook).</summary>
+    internal static long CachedKernelTaps => CoeffCache.CachedTaps;
+
+    /// <summary>Empties the shared coefficient cache and resets its budget counter (test hook).</summary>
+    internal static void ClearKernelCacheForTests() => CoeffCache.Clear();
 
     /// <summary>
     /// Resamples the given interleaved audio data using a Farrow structure with default settings.
@@ -33,10 +44,12 @@ public static class FarrowResampler
     /// <param name="inRate">Input sample rate in Hz.</param>
     /// <param name="outRate">Output sample rate in Hz.</param>
     /// <param name="channels">Number of channels.</param>
-    /// <param name="halfWidth">Kernel half-width.</param>
-    /// <param name="rolloff">Cutoff frequency rolloff.</param>
-    /// <param name="beta">Kaiser window beta.</param>
+    /// <param name="halfWidth">Kernel half-width, from 1 to 1024.</param>
+    /// <param name="rolloff">Cutoff frequency rolloff, greater than 0 and at most 1.</param>
+    /// <param name="beta">Kaiser window beta, from 0 to 50.</param>
     /// <returns>Resampled audio buffer.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">Thrown when <paramref name="halfWidth"/> is outside 1 to 1024, <paramref name="rolloff"/> is not greater than 0 and at most 1, or <paramref name="beta"/> is not between 0 and 50 (NaN and infinity are rejected).</exception>
+    /// <exception cref="ArgumentException">Thrown when the arguments are invalid or the output would be too large for one array.</exception>
     public static float[] Resample(
         float[] inputData,
         int inRate,
@@ -54,19 +67,24 @@ public static class FarrowResampler
             throw new ArgumentException("Input data cannot be null or empty.");
         if (inputData.Length % channels != 0)
             throw new ArgumentException("Input data length must be divisible by the number of channels.");
-        if (halfWidth <= 0)
-            throw new ArgumentException("Kernel half-width must be positive.");
+        if (halfWidth < 1 || halfWidth > ResampleGuard.MaxKernelHalfWidth)
+            throw new ArgumentOutOfRangeException(nameof(halfWidth), halfWidth, $"Kernel half-width must be between 1 and {ResampleGuard.MaxKernelHalfWidth}.");
+        if (!(rolloff > 0.0 && rolloff <= 1.0))
+            throw new ArgumentOutOfRangeException(nameof(rolloff), rolloff, "Rolloff must be greater than 0 and at most 1.");
+        if (!(beta >= 0.0 && beta <= MaxBeta))
+            throw new ArgumentOutOfRangeException(nameof(beta), beta, $"Kaiser beta must be between 0 and {MaxBeta}.");
         if (inRate == outRate)
             return (float[])inputData.Clone();
 
         int inputFrames = inputData.Length / channels;
-        int outputFrames = (int)Math.Round(inputFrames * (double)outRate / inRate);
+        int outputFrames = ResampleGuard.OutputFrames(Math.Round(inputFrames * (double)outRate / inRate), channels);
         var output = new float[outputFrames * channels];
         double ratio = inRate / (double)outRate;
         double cutoff = Math.Min(1.0, outRate / (double)inRate) * rolloff;
 
         var key = new CoeffKey(Quantize(cutoff), Quantize(beta), halfWidth);
-        double[][] farrowCoeffs = CoeffCache.GetOrAdd(key, _ => BuildFarrowCoefficients(halfWidth, cutoff, beta));
+        // Each coefficient set is 2 * halfWidth rows of 4 doubles.
+        double[][] farrowCoeffs = CoeffCache.GetOrAdd(key, _ => BuildFarrowCoefficients(halfWidth, cutoff, beta), 2L * halfWidth * 4, null);
         int taps = halfWidth * 2;
 
         Parallel.For(0, outputFrames, outputFrame =>

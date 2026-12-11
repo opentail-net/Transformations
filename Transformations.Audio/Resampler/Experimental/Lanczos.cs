@@ -1,7 +1,6 @@
 using System;
 using System.Buffers;
 using System.Collections.Concurrent;
-using System.Threading;
 using System.Threading.Tasks;
 
 namespace Transformations.Audio.Resampler.Experimental
@@ -12,24 +11,16 @@ namespace Transformations.Audio.Resampler.Experimental
     public static class Lanczos
     {
         // Cache kernel weights keyed by (effectiveA, rounded fractional offset)
-        private static readonly ConcurrentDictionary<(int effectiveA, double frac), Lazy<double[]>> kernelCache =
-            new ConcurrentDictionary<(int, double), Lazy<double[]>>();
+        private static readonly BoundedKernelCache<(int effectiveA, double frac), double[]> kernelCache = new(ResampleGuard.MaxCachedKernelTaps);
 
-        // The shared cache above never evicts, so every distinct offset would keep its kernel for the life of the
-        // process. Once the shared budget (in taps, i.e. doubles) is spent, GetKernel builds kernels per call
-        // instead; they are freed with the call. 4M taps = 32 MB.
-        internal const long MaxCachedKernelTaps = 4L * 1024 * 1024;
-        private static long cachedKernelTaps;
+        // The tap budget and the test hooks are shared by all static kernel caches (see BoundedKernelCache).
+        internal const long MaxCachedKernelTaps = ResampleGuard.MaxCachedKernelTaps;
 
         /// <summary>Taps currently accounted for in the shared kernel cache (test hook).</summary>
-        internal static long CachedKernelTaps => Interlocked.Read(ref cachedKernelTaps);
+        internal static long CachedKernelTaps => kernelCache.CachedTaps;
 
         /// <summary>Empties the shared kernel cache and resets its budget counter (test hook).</summary>
-        internal static void ClearKernelCacheForTests()
-        {
-            kernelCache.Clear();
-            Interlocked.Exchange(ref cachedKernelTaps, 0);
-        }
+        internal static void ClearKernelCacheForTests() => kernelCache.Clear();
 
         internal static float[] Resample(float[] inputData, int inRate, int outRate, int channels)
         {
@@ -83,76 +74,59 @@ namespace Transformations.Audio.Resampler.Experimental
 
             var callCache = new ConcurrentDictionary<(int effectiveA, double frac), double[]>();
 
-            // Rent a temporary output buffer
+            // Rent a temporary output buffer. The return sits in finally so a fault in the parallel loop cannot leak it.
             float[] tempOutput = ArrayPool<float>.Shared.Rent(outputFrames * channels);
-
-            Parallel.For(0, outputFrames, i =>
+            try
             {
-                double fractionalPosition = i * ratio;
-                int baseIndex = (int)fractionalPosition;
-                // We round the fractional part (to 8 decimal places) to cluster similar positions.
-                double fracPart = Math.Round(fractionalPosition - Math.Floor(fractionalPosition), 8);
-                var kernelKey = (effectiveA, fracPart);
-
-                // Retrieve or calculate the kernel weights based on the effective kernel width and fractional offset.
-                double[] kernel = GetKernel(kernelKey, fracPart, callCache);
-
-                int kernelLength = kernel.Length;
-                for (int ch = 0; ch < channels; ch++)
+                Parallel.For(0, outputFrames, i =>
                 {
-                    double result = 0.0;
-                    double weightSum = 0.0;
+                    double fractionalPosition = i * ratio;
+                    int baseIndex = (int)fractionalPosition;
+                    // We round the fractional part (to 8 decimal places) to cluster similar positions.
+                    double fracPart = Math.Round(fractionalPosition - Math.Floor(fractionalPosition), 8);
+                    var kernelKey = (effectiveA, fracPart);
 
-                    for (int k = 0; k < kernelLength; k++)
+                    // Retrieve or calculate the kernel weights based on the effective kernel width and fractional offset.
+                    double[] kernel = GetKernel(kernelKey, callCache);
+
+                    int kernelLength = kernel.Length;
+                    for (int ch = 0; ch < channels; ch++)
                     {
-                        // Compute the corresponding sample index and clamp it to valid bounds.
-                        int sampleIndex = baseIndex + (k - effectiveA);
-                        sampleIndex = sampleIndex < 0 ? 0 : (sampleIndex >= inputFrames ? inputFrames - 1 : sampleIndex);
-                        double weight = kernel[k];
+                        double result = 0.0;
+                        double weightSum = 0.0;
 
-                        result += inputData[sampleIndex * channels + ch] * weight;
-                        weightSum += weight;
+                        for (int k = 0; k < kernelLength; k++)
+                        {
+                            // Compute the corresponding sample index and clamp it to valid bounds.
+                            int sampleIndex = baseIndex + (k - effectiveA);
+                            sampleIndex = sampleIndex < 0 ? 0 : (sampleIndex >= inputFrames ? inputFrames - 1 : sampleIndex);
+                            double weight = kernel[k];
+
+                            result += inputData[sampleIndex * channels + ch] * weight;
+                            weightSum += weight;
+                        }
+
+                        // Write out the final value with a safeguard against division-by-zero.
+                        tempOutput[i * channels + ch] = (float)(result / Math.Max(weightSum, 1e-8));
                     }
+                });
 
-                    // Write out the final value with a safeguard against division-by-zero.
-                    tempOutput[i * channels + ch] = (float)(result / Math.Max(weightSum, 1e-8));
-                }
-            });
-
-            // Slice the output buffer to the actual length and return it.
-            float[] finalOutput = tempOutput[..(outputFrames * channels)];
-            ArrayPool<float>.Shared.Return(tempOutput, clearArray: true);
-            return finalOutput;
+                // Slice the output buffer to the actual length and return it.
+                return tempOutput[..(outputFrames * channels)];
+            }
+            finally
+            {
+                ArrayPool<float>.Shared.Return(tempOutput, clearArray: true);
+            }
         }
 
         /// <summary>
         /// Returns the kernel for <paramref name="key"/>. Uses the shared cache while its tap budget lasts, then a
         /// per-call cache so that a single call still reuses kernels without growing the shared cache.
         /// </summary>
-        private static double[] GetKernel((int effectiveA, double frac) key, double fracPart,
+        private static double[] GetKernel((int effectiveA, double frac) key,
             ConcurrentDictionary<(int effectiveA, double frac), double[]> callCache)
-        {
-            if (kernelCache.TryGetValue(key, out var shared))
-                return shared.Value;
-
-            if (Interlocked.Read(ref cachedKernelTaps) < MaxCachedKernelTaps)
-            {
-                var created = new Lazy<double[]>(() => ComputeKernel(key.effectiveA, fracPart), true);
-
-                // Only the thread whose TryAdd wins counts its taps, so the counter stays exact under races.
-                if (kernelCache.TryAdd(key, created))
-                {
-                    Interlocked.Add(ref cachedKernelTaps, 2L * key.effectiveA + 1);
-                    return created.Value;
-                }
-
-                if (kernelCache.TryGetValue(key, out shared))
-                    return shared.Value;
-                // Removed by a concurrent ClearKernelCacheForTests: fall through to the per-call cache.
-            }
-
-            return callCache.GetOrAdd(key, k => ComputeKernel(k.effectiveA, fracPart));
-        }
+            => kernelCache.GetOrAdd(key, k => ComputeKernel(k.effectiveA, k.frac), 2L * key.effectiveA + 1, callCache);
 
         private static double[] ComputeKernel(int effectiveA, double fracPart)
         {

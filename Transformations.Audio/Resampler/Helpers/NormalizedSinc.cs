@@ -8,23 +8,16 @@ namespace Transformations.Audio.Resampler;
 /// </summary>
 public static class NormalizedSinc
 {
-    private static readonly ConcurrentDictionary<KernelKey, Lazy<double[]>> KernelCache = new();
+    private static readonly BoundedKernelCache<KernelKey, double[]> KernelCache = new(ResampleGuard.MaxCachedKernelTaps);
 
-    // The shared cache above never evicts, so every distinct rate pair would keep its kernels for the life of
-    // the process. Once the shared budget (in taps, i.e. doubles) is spent, GetKernel builds kernels per call
-    // instead; they are freed with the call. 4M taps = 32 MB.
-    internal const long MaxCachedKernelTaps = 4L * 1024 * 1024;
-    private static long cachedKernelTaps;
+    // The tap budget and the test hooks are shared by all static kernel caches (see BoundedKernelCache).
+    internal const long MaxCachedKernelTaps = ResampleGuard.MaxCachedKernelTaps;
 
     /// <summary>Taps currently accounted for in the shared kernel cache (test hook).</summary>
-    internal static long CachedKernelTaps => Interlocked.Read(ref cachedKernelTaps);
+    internal static long CachedKernelTaps => KernelCache.CachedTaps;
 
     /// <summary>Empties the shared kernel cache and resets its budget counter (test hook).</summary>
-    internal static void ClearKernelCacheForTests()
-    {
-        KernelCache.Clear();
-        Interlocked.Exchange(ref cachedKernelTaps, 0);
-    }
+    internal static void ClearKernelCacheForTests() => KernelCache.Clear();
 
     /// <summary>
     /// Resamples audio using a normalized Hann-windowed sinc kernel at balanced quality.
@@ -165,28 +158,7 @@ public static class NormalizedSinc
     /// per-call cache so that a single call still reuses kernels without growing the shared cache.
     /// </summary>
     private static double[] GetKernel(KernelKey key, double frac, int kernelHalfWidth, ConcurrentDictionary<KernelKey, double[]> callCache)
-    {
-        if (KernelCache.TryGetValue(key, out var shared))
-            return shared.Value;
-
-        if (Interlocked.Read(ref cachedKernelTaps) < MaxCachedKernelTaps)
-        {
-            var created = new Lazy<double[]>(() => BuildNormalizedKernel(frac, kernelHalfWidth), true);
-
-            // Only the thread whose TryAdd wins counts its taps, so the counter stays exact under races.
-            if (KernelCache.TryAdd(key, created))
-            {
-                Interlocked.Add(ref cachedKernelTaps, 2L * kernelHalfWidth);
-                return created.Value;
-            }
-
-            if (KernelCache.TryGetValue(key, out shared))
-                return shared.Value;
-            // Removed by a concurrent ClearKernelCacheForTests: fall through to the per-call cache.
-        }
-
-        return callCache.GetOrAdd(key, _ => BuildNormalizedKernel(frac, kernelHalfWidth));
-    }
+        => KernelCache.GetOrAdd(key, _ => BuildNormalizedKernel(frac, kernelHalfWidth), 2L * kernelHalfWidth, callCache);
 
     private static double[] BuildNormalizedKernel(double frac, int kernelHalfWidth)
     {

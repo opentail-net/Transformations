@@ -10,7 +10,16 @@ public static class NormalizedNuttallSinc
     private const int DefaultHalfWidth = 48;
     private const double DefaultRolloff = 0.96;
 
-    private static readonly ConcurrentDictionary<KernelKey, double[]> KernelCache = new();
+    private static readonly BoundedKernelCache<KernelKey, double[]> KernelCache = new(ResampleGuard.MaxCachedKernelTaps);
+
+    // The tap budget and the test hooks are shared by all static kernel caches (see BoundedKernelCache).
+    internal const long MaxCachedKernelTaps = ResampleGuard.MaxCachedKernelTaps;
+
+    /// <summary>Taps currently accounted for in the shared kernel cache (test hook).</summary>
+    internal static long CachedKernelTaps => KernelCache.CachedTaps;
+
+    /// <summary>Empties the shared kernel cache and resets its budget counter (test hook).</summary>
+    internal static void ClearKernelCacheForTests() => KernelCache.Clear();
 
     /// <summary>
     /// Resamples the given interleaved audio data using a normalized Nuttall-windowed sinc filter with default settings.
@@ -21,6 +30,14 @@ public static class NormalizedNuttallSinc
     /// <summary>
     /// Resamples the given interleaved audio data using a normalized Nuttall-windowed sinc filter with custom settings.
     /// </summary>
+    /// <param name="inputData">Interleaved audio samples.</param>
+    /// <param name="inRate">Input sample rate (Hz).</param>
+    /// <param name="outRate">Desired output sample rate (Hz).</param>
+    /// <param name="channels">Number of interleaved channels.</param>
+    /// <param name="halfWidth">Kernel half-width, from 1 to 1024.</param>
+    /// <param name="rolloff">Cutoff multiplier, greater than 0 and at most 1.</param>
+    /// <exception cref="ArgumentOutOfRangeException">Thrown when <paramref name="halfWidth"/> is outside 1 to 1024, or <paramref name="rolloff"/> is not greater than 0 and at most 1 (NaN is rejected).</exception>
+    /// <exception cref="ArgumentException">Thrown when the arguments are invalid or the output would be too large for one array.</exception>
     public static float[] Resample(
         float[] inputData,
         int inRate,
@@ -37,16 +54,20 @@ public static class NormalizedNuttallSinc
             throw new ArgumentException("Input data cannot be null or empty.");
         if (inputData.Length % channels != 0)
             throw new ArgumentException("Input data length must be divisible by the number of channels.");
-        if (halfWidth <= 0)
-            throw new ArgumentException("Kernel half-width must be positive.");
+        if (halfWidth < 1 || halfWidth > ResampleGuard.MaxKernelHalfWidth)
+            throw new ArgumentOutOfRangeException(nameof(halfWidth), halfWidth, $"Kernel half-width must be between 1 and {ResampleGuard.MaxKernelHalfWidth}.");
+        if (!(rolloff > 0.0 && rolloff <= 1.0))
+            throw new ArgumentOutOfRangeException(nameof(rolloff), rolloff, "Rolloff must be greater than 0 and at most 1.");
         if (inRate == outRate)
             return (float[])inputData.Clone();
 
         int inputFrames = inputData.Length / channels;
-        int outputFrames = (int)Math.Round(inputFrames * (double)outRate / inRate);
+        int outputFrames = ResampleGuard.OutputFrames(Math.Round(inputFrames * (double)outRate / inRate), channels);
         var output = new float[outputFrames * channels];
         double ratio = inRate / (double)outRate;
         double cutoff = Math.Min(1.0, outRate / (double)inRate) * rolloff;
+
+        var callCache = new ConcurrentDictionary<KernelKey, double[]>();
 
         Parallel.For(0, outputFrames, outputFrame =>
         {
@@ -56,7 +77,9 @@ public static class NormalizedNuttallSinc
 
             double[] kernel = KernelCache.GetOrAdd(
                 new KernelKey(halfWidth, Quantize(cutoff), Quantize(frac)),
-                _ => BuildNormalizedKernel(halfWidth, cutoff, frac));
+                _ => BuildNormalizedKernel(halfWidth, cutoff, frac),
+                2L * halfWidth,
+                callCache);
 
             for (int channel = 0; channel < channels; channel++)
             {

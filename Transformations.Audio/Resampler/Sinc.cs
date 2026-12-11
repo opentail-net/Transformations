@@ -60,24 +60,16 @@ namespace Transformations.Audio.Resampler
         // to 160:147), that almost every output sample missed the cache and paid for a
         // full kernel rebuild - measured at ~21s for a 1s 48kHz->44.1kHz round trip vs.
         // low single-digit ms for power-of-two-friendly ratios.
-        protected static readonly ConcurrentDictionary<KernelKey, Lazy<double[]>> kernelCache =
-            new ConcurrentDictionary<KernelKey, Lazy<double[]>>();
+        private static readonly BoundedKernelCache<KernelKey, double[]> kernelCache = new(ResampleGuard.MaxCachedKernelTaps);
 
-        // The shared cache above never evicts, so every distinct rate pair would keep its kernels for the life of
-        // the process. Once the shared budget (in taps, i.e. doubles) is spent, GetKernel builds kernels per call
-        // instead; they are freed with the call. 4M taps = 32 MB.
-        internal const long MaxCachedKernelTaps = 4L * 1024 * 1024;
-        private static long cachedKernelTaps;
+        // The tap budget and the test hooks are shared by all static kernel caches (see BoundedKernelCache).
+        internal const long MaxCachedKernelTaps = ResampleGuard.MaxCachedKernelTaps;
 
         /// <summary>Taps currently accounted for in the shared kernel cache (test hook).</summary>
-        internal static long CachedKernelTaps => Interlocked.Read(ref cachedKernelTaps);
+        internal static long CachedKernelTaps => kernelCache.CachedTaps;
 
         /// <summary>Empties the shared kernel cache and resets its budget counter (test hook).</summary>
-        internal static void ClearKernelCacheForTests()
-        {
-            kernelCache.Clear();
-            Interlocked.Exchange(ref cachedKernelTaps, 0);
-        }
+        internal static void ClearKernelCacheForTests() => kernelCache.Clear();
 
         protected readonly record struct KernelKey(int HalfWidth, int Numerator, int Denominator);
 
@@ -136,24 +128,7 @@ namespace Transformations.Audio.Resampler
         /// per-call cache so that a single call still reuses kernels without growing the shared cache.
         /// </summary>
         protected double[] GetKernel(KernelKey key, double frac, int kernelHalfWidth, ConcurrentDictionary<KernelKey, double[]> callCache)
-        {
-            if (kernelCache.TryGetValue(key, out var shared))
-                return shared.Value;
-
-            if (Interlocked.Read(ref cachedKernelTaps) < MaxCachedKernelTaps)
-            {
-                // A racing factory may count an entry that GetOrAdd then discards. That over-counts, which is the safe direction.
-                return kernelCache
-                    .GetOrAdd(key, _ =>
-                    {
-                        Interlocked.Add(ref cachedKernelTaps, 2L * kernelHalfWidth);
-                        return new Lazy<double[]>(() => ComputeKernel(frac, kernelHalfWidth), true);
-                    })
-                    .Value;
-            }
-
-            return callCache.GetOrAdd(key, _ => ComputeKernel(frac, kernelHalfWidth));
-        }
+            => kernelCache.GetOrAdd(key, _ => ComputeKernel(frac, kernelHalfWidth), 2L * kernelHalfWidth, callCache);
 
         protected static int Gcd(int a, int b)
         {

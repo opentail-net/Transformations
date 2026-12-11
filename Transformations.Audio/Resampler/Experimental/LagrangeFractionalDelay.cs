@@ -1,5 +1,3 @@
-using System.Collections.Concurrent;
-
 namespace Transformations.Audio.Resampler.Experimental;
 
 /// <summary>
@@ -17,7 +15,20 @@ public static class LagrangeFractionalDelay
     private const int LowPassHalfWidth = 32;
     private const double DefaultLowPassRolloff = 0.95;
 
-    private static readonly ConcurrentDictionary<LowPassKey, double[]> LowPassCache = new();
+    // Largest accepted order. LagrangeInterpolate stack-allocates order + 1 doubles per output sample and costs
+    // O(order^2) per sample, so an unbounded order overflows the stack or stalls the call.
+    private const int MaxOrder = 64;
+
+    private static readonly BoundedKernelCache<LowPassKey, double[]> LowPassCache = new(ResampleGuard.MaxCachedKernelTaps);
+
+    // The tap budget and the test hooks are shared by all static kernel caches (see BoundedKernelCache).
+    internal const long MaxCachedKernelTaps = ResampleGuard.MaxCachedKernelTaps;
+
+    /// <summary>Taps currently accounted for in the shared low-pass cache (test hook).</summary>
+    internal static long CachedKernelTaps => LowPassCache.CachedTaps;
+
+    /// <summary>Empties the shared low-pass cache and resets its budget counter (test hook).</summary>
+    internal static void ClearKernelCacheForTests() => LowPassCache.Clear();
 
     /// <summary>
     /// Resamples the given audio data using Lagrange fractional delay interpolation (default order 4).
@@ -51,8 +62,10 @@ public static class LagrangeFractionalDelay
     /// <param name="channels">Number of audio channels.</param>
     /// <param name="order">The Lagrange polynomial order.</param>
     /// <param name="lowPassRolloff">Low-pass cutoff multiplier relative to the new Nyquist when downsampling.</param>
-    /// <param name="lowPassHalfWidth">Low-pass FIR half-width used before Lagrange interpolation.</param>
+    /// <param name="lowPassHalfWidth">Low-pass FIR half-width used before Lagrange interpolation, from 1 to 1024.</param>
     /// <returns>Resampled interleaved audio samples.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">Thrown when <paramref name="order"/> is outside 1 to 64, <paramref name="lowPassRolloff"/> is not greater than 0 and at most 1, or <paramref name="lowPassHalfWidth"/> is outside 1 to 1024.</exception>
+    /// <exception cref="ArgumentException">Thrown when the arguments are invalid or the output would be too large for one array.</exception>
     public static float[] Resample(
         float[] inputData,
         int inRate,
@@ -70,18 +83,18 @@ public static class LagrangeFractionalDelay
             throw new ArgumentException("Input data cannot be null or empty.");
         if (inputData.Length % channels != 0)
             throw new ArgumentException("Input data length must be divisible by the number of channels.");
-        if (order < 1)
-            throw new ArgumentException("Order must be at least 1.");
-        if (lowPassRolloff <= 0 || lowPassRolloff > 1)
-            throw new ArgumentException("Low-pass rolloff must be greater than 0 and less than or equal to 1.");
-        if (lowPassHalfWidth <= 0)
-            throw new ArgumentException("Low-pass half-width must be positive.");
+        if (order < 1 || order > MaxOrder)
+            throw new ArgumentOutOfRangeException(nameof(order), order, $"Order must be between 1 and {MaxOrder}.");
+        if (!(lowPassRolloff > 0.0 && lowPassRolloff <= 1.0))
+            throw new ArgumentOutOfRangeException(nameof(lowPassRolloff), lowPassRolloff, "Low-pass rolloff must be greater than 0 and at most 1.");
+        if (lowPassHalfWidth < 1 || lowPassHalfWidth > ResampleGuard.MaxKernelHalfWidth)
+            throw new ArgumentOutOfRangeException(nameof(lowPassHalfWidth), lowPassHalfWidth, $"Low-pass half-width must be between 1 and {ResampleGuard.MaxKernelHalfWidth}.");
         if (inRate == outRate)
             return (float[])inputData.Clone();
 
         int inputFrames = inputData.Length / channels;
         double ratio = (double)outRate / inRate;
-        int outputFrames = (int)Math.Round(inputFrames * ratio);
+        int outputFrames = ResampleGuard.OutputFrames(Math.Round(inputFrames * ratio), channels);
         if (outputFrames == 0)
             return Array.Empty<float>();
 
@@ -94,7 +107,7 @@ public static class LagrangeFractionalDelay
         {
             double cutoff = 0.5 * ratio * lowPassRolloff;
             var key = new LowPassKey(Quantize(cutoff), lowPassHalfWidth);
-            double[] lpKernel = LowPassCache.GetOrAdd(key, _ => BuildLowPassKernel(cutoff, lowPassHalfWidth));
+            double[] lpKernel = LowPassCache.GetOrAdd(key, _ => BuildLowPassKernel(cutoff, lowPassHalfWidth), 2L * lowPassHalfWidth + 1, null);
             Parallel.For(0, channels, c => channelData[c] = Convolve(channelData[c], lpKernel));
         }
 
