@@ -10,15 +10,39 @@ public static class NormalizedSinc
 {
     private static readonly ConcurrentDictionary<KernelKey, Lazy<double[]>> KernelCache = new();
 
+    // The shared cache above never evicts, so every distinct rate pair would keep its kernels for the life of
+    // the process. Once the shared budget (in taps, i.e. doubles) is spent, GetKernel builds kernels per call
+    // instead; they are freed with the call. 4M taps = 32 MB.
+    internal const long MaxCachedKernelTaps = 4L * 1024 * 1024;
+    private static long cachedKernelTaps;
+
+    /// <summary>Taps currently accounted for in the shared kernel cache (test hook).</summary>
+    internal static long CachedKernelTaps => Interlocked.Read(ref cachedKernelTaps);
+
+    /// <summary>Empties the shared kernel cache and resets its budget counter (test hook).</summary>
+    internal static void ClearKernelCacheForTests()
+    {
+        KernelCache.Clear();
+        Interlocked.Exchange(ref cachedKernelTaps, 0);
+    }
+
     /// <summary>
     /// Resamples audio using a normalized Hann-windowed sinc kernel at balanced quality.
     /// </summary>
+    /// <exception cref="ArgumentException">Thrown when the arguments are invalid or the output would be too large for one array.</exception>
     public static float[] Resample(float[] inputData, int inRate, int outRate, int channels)
         => Resample(inputData, inRate, outRate, channels, (int)ResampleQuality.Balanced);
 
     /// <summary>
     /// Resamples audio using a normalized Hann-windowed sinc kernel.
     /// </summary>
+    /// <param name="inputData">Interleaved audio samples.</param>
+    /// <param name="inRate">Input sample rate (Hz).</param>
+    /// <param name="outRate">Desired output sample rate (Hz).</param>
+    /// <param name="channels">Number of interleaved channels.</param>
+    /// <param name="kernelHalfWidth">Kernel half-width, from 1 to 1024. Larger values give sharper filtering at higher CPU cost.</param>
+    /// <exception cref="ArgumentOutOfRangeException">Thrown when <paramref name="kernelHalfWidth"/> is outside 1 to 1024.</exception>
+    /// <exception cref="ArgumentException">Thrown when the arguments are invalid or the output would be too large for one array.</exception>
     public static float[] Resample(float[] inputData, int inRate, int outRate, int channels, int kernelHalfWidth)
     {
         if (inRate <= 0 || outRate <= 0)
@@ -29,10 +53,13 @@ public static class NormalizedSinc
             throw new ArgumentException("Input data cannot be null or empty.");
         if (inputData.Length % channels != 0)
             throw new ArgumentException("Input data length must be divisible by the number of channels.");
-        if (kernelHalfWidth <= 0)
-            throw new ArgumentException("Kernel half-width must be positive.");
+        if (kernelHalfWidth < 1 || kernelHalfWidth > ResampleGuard.MaxKernelHalfWidth)
+            throw new ArgumentOutOfRangeException(nameof(kernelHalfWidth), kernelHalfWidth, $"Kernel half-width must be between 1 and {ResampleGuard.MaxKernelHalfWidth}.");
         if (inRate == outRate)
             return (float[])inputData.Clone();
+
+        // Reject an unrepresentable output size before any work starts. Same formula as ResampleChannel.
+        _ = ResampleGuard.OutputFrames(Math.Round((inputData.Length / channels) * ((double)outRate / inRate)), channels);
 
         float[][] channelData = SplitChannels(inputData, channels);
         double ratio = (double)outRate / inRate;
@@ -69,6 +96,8 @@ public static class NormalizedSinc
         for (int i = 0; i < paddedChannel.Length; i++)
             paddedChannelDouble[i] = paddedChannel[i];
 
+        var callCache = new ConcurrentDictionary<KernelKey, double[]>();
+
         Parallel.For(0, outputLength, i =>
         {
             long num = (long)i * p;
@@ -91,9 +120,7 @@ public static class NormalizedSinc
                 key = new KernelKey(kernelHalfWidth, redRem, redQ);
             }
 
-            double[] kernel = KernelCache
-                .GetOrAdd(key, _ => new Lazy<double[]>(() => BuildNormalizedKernel(frac, kernelHalfWidth), true))
-                .Value;
+            double[] kernel = GetKernel(key, frac, kernelHalfWidth, callCache);
 
             double sum = 0.0;
             int kBase = -kernelHalfWidth + 1;
@@ -131,6 +158,34 @@ public static class NormalizedSinc
         });
 
         return output;
+    }
+
+    /// <summary>
+    /// Returns the kernel for <paramref name="key"/>. Uses the shared cache while its tap budget lasts, then a
+    /// per-call cache so that a single call still reuses kernels without growing the shared cache.
+    /// </summary>
+    private static double[] GetKernel(KernelKey key, double frac, int kernelHalfWidth, ConcurrentDictionary<KernelKey, double[]> callCache)
+    {
+        if (KernelCache.TryGetValue(key, out var shared))
+            return shared.Value;
+
+        if (Interlocked.Read(ref cachedKernelTaps) < MaxCachedKernelTaps)
+        {
+            var created = new Lazy<double[]>(() => BuildNormalizedKernel(frac, kernelHalfWidth), true);
+
+            // Only the thread whose TryAdd wins counts its taps, so the counter stays exact under races.
+            if (KernelCache.TryAdd(key, created))
+            {
+                Interlocked.Add(ref cachedKernelTaps, 2L * kernelHalfWidth);
+                return created.Value;
+            }
+
+            if (KernelCache.TryGetValue(key, out shared))
+                return shared.Value;
+            // Removed by a concurrent ClearKernelCacheForTests: fall through to the per-call cache.
+        }
+
+        return callCache.GetOrAdd(key, _ => BuildNormalizedKernel(frac, kernelHalfWidth));
     }
 
     private static double[] BuildNormalizedKernel(double frac, int kernelHalfWidth)

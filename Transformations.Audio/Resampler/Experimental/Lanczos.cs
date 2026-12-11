@@ -1,6 +1,7 @@
 using System;
 using System.Buffers;
 using System.Collections.Concurrent;
+using System.Threading;
 using System.Threading.Tasks;
 
 namespace Transformations.Audio.Resampler.Experimental
@@ -14,6 +15,22 @@ namespace Transformations.Audio.Resampler.Experimental
         private static readonly ConcurrentDictionary<(int effectiveA, double frac), Lazy<double[]>> kernelCache =
             new ConcurrentDictionary<(int, double), Lazy<double[]>>();
 
+        // The shared cache above never evicts, so every distinct offset would keep its kernel for the life of the
+        // process. Once the shared budget (in taps, i.e. doubles) is spent, GetKernel builds kernels per call
+        // instead; they are freed with the call. 4M taps = 32 MB.
+        internal const long MaxCachedKernelTaps = 4L * 1024 * 1024;
+        private static long cachedKernelTaps;
+
+        /// <summary>Taps currently accounted for in the shared kernel cache (test hook).</summary>
+        internal static long CachedKernelTaps => Interlocked.Read(ref cachedKernelTaps);
+
+        /// <summary>Empties the shared kernel cache and resets its budget counter (test hook).</summary>
+        internal static void ClearKernelCacheForTests()
+        {
+            kernelCache.Clear();
+            Interlocked.Exchange(ref cachedKernelTaps, 0);
+        }
+
         internal static float[] Resample(float[] inputData, int inRate, int outRate, int channels)
         {
             return Resample(inputData, inRate, outRate, channels, 3);
@@ -26,8 +43,10 @@ namespace Transformations.Audio.Resampler.Experimental
         /// <param name="inRate">Input sample rate (Hz).</param>
         /// <param name="outRate">Desired output sample rate (Hz).</param>
         /// <param name="channels">Number of audio channels.</param>
-        /// <param name="a">The Lanczos kernel parameter (number of lobes).</param>
+        /// <param name="a">The Lanczos kernel parameter (number of lobes), from 1 to 1024.</param>
         /// <returns>Resampled interleaved audio samples.</returns>
+        /// <exception cref="ArgumentOutOfRangeException">Thrown when <paramref name="a"/> is outside 1 to 1024.</exception>
+        /// <exception cref="ArgumentException">Thrown when the arguments are invalid or the output would be too large for one array.</exception>
         public static float[] Resample(float[] inputData, int inRate, int outRate, int channels, int a = 3)
         {
             // Input validation
@@ -39,23 +58,30 @@ namespace Transformations.Audio.Resampler.Experimental
                 throw new ArgumentException("Input data cannot be null or empty.");
             if (inputData.Length % channels != 0)
                 throw new ArgumentException("Input data length must be divisible by the number of channels.");
+            if (a < 1 || a > ResampleGuard.MaxKernelHalfWidth)
+                throw new ArgumentOutOfRangeException(nameof(a), a, $"Lanczos parameter a must be between 1 and {ResampleGuard.MaxKernelHalfWidth}.");
             if (inRate == outRate)
                 return inputData; // No resampling needed
 
             // Compute resampling ratio and output size
             double ratio = (double)inRate / outRate;
             int inputFrames = inputData.Length / channels;
-            int outputFrames = (int)(inputFrames / ratio);
+            // Floor matches the old truncation for positive values; the guard rejects sizes past Array.MaxLength.
+            int outputFrames = ResampleGuard.OutputFrames(Math.Floor(inputFrames / ratio), channels);
             if (outputFrames == 0)
                 return Array.Empty<float>();
 
             // Adaptive kernel size: increase the effective kernel half-width when downsampling.
             // This boosts quality by using a wider kernel to capture low-frequency details.
+            // Clamped to the kernel cap: beyond it (only for extreme ratios) the kernel would be tens of thousands
+            // of taps per output sample. Computed in double so a huge ratio cannot overflow the int cast.
             int effectiveA = a;
             if (inRate > outRate)
             {
-                effectiveA = (int)Math.Ceiling(a * ratio);
+                effectiveA = (int)Math.Min(Math.Ceiling(a * ratio), ResampleGuard.MaxKernelHalfWidth);
             }
+
+            var callCache = new ConcurrentDictionary<(int effectiveA, double frac), double[]>();
 
             // Rent a temporary output buffer
             float[] tempOutput = ArrayPool<float>.Shared.Rent(outputFrames * channels);
@@ -69,19 +95,7 @@ namespace Transformations.Audio.Resampler.Experimental
                 var kernelKey = (effectiveA, fracPart);
 
                 // Retrieve or calculate the kernel weights based on the effective kernel width and fractional offset.
-                double[] kernel = kernelCache.GetOrAdd(kernelKey, key =>
-                    new Lazy<double[]>(() =>
-                    {
-                        int len = 2 * key.effectiveA + 1;
-                        double[] arr = new double[len];
-                        for (int k = -key.effectiveA; k <= key.effectiveA; k++)
-                        {
-                            // We compute the weight for each tap: comparing the fractional offset relative to each tap.
-                            arr[k + key.effectiveA] = LanczosKernel(fracPart - k, key.effectiveA);
-                        }
-                        return arr;
-                    }, true)
-                ).Value;
+                double[] kernel = GetKernel(kernelKey, fracPart, callCache);
 
                 int kernelLength = kernel.Length;
                 for (int ch = 0; ch < channels; ch++)
@@ -109,6 +123,47 @@ namespace Transformations.Audio.Resampler.Experimental
             float[] finalOutput = tempOutput[..(outputFrames * channels)];
             ArrayPool<float>.Shared.Return(tempOutput, clearArray: true);
             return finalOutput;
+        }
+
+        /// <summary>
+        /// Returns the kernel for <paramref name="key"/>. Uses the shared cache while its tap budget lasts, then a
+        /// per-call cache so that a single call still reuses kernels without growing the shared cache.
+        /// </summary>
+        private static double[] GetKernel((int effectiveA, double frac) key, double fracPart,
+            ConcurrentDictionary<(int effectiveA, double frac), double[]> callCache)
+        {
+            if (kernelCache.TryGetValue(key, out var shared))
+                return shared.Value;
+
+            if (Interlocked.Read(ref cachedKernelTaps) < MaxCachedKernelTaps)
+            {
+                var created = new Lazy<double[]>(() => ComputeKernel(key.effectiveA, fracPart), true);
+
+                // Only the thread whose TryAdd wins counts its taps, so the counter stays exact under races.
+                if (kernelCache.TryAdd(key, created))
+                {
+                    Interlocked.Add(ref cachedKernelTaps, 2L * key.effectiveA + 1);
+                    return created.Value;
+                }
+
+                if (kernelCache.TryGetValue(key, out shared))
+                    return shared.Value;
+                // Removed by a concurrent ClearKernelCacheForTests: fall through to the per-call cache.
+            }
+
+            return callCache.GetOrAdd(key, k => ComputeKernel(k.effectiveA, fracPart));
+        }
+
+        private static double[] ComputeKernel(int effectiveA, double fracPart)
+        {
+            int len = 2 * effectiveA + 1;
+            double[] arr = new double[len];
+            for (int k = -effectiveA; k <= effectiveA; k++)
+            {
+                // We compute the weight for each tap: comparing the fractional offset relative to each tap.
+                arr[k + effectiveA] = LanczosKernel(fracPart - k, effectiveA);
+            }
+            return arr;
         }
 
         // Lanczos kernel function: sinc(x) * sinc(x / a)
