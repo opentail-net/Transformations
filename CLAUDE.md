@@ -67,3 +67,12 @@ Renames go through a phased rollout controlled by `DeprecationErrorLevel` in `Di
 ## Build settings worth knowing
 
 `Directory.Build.props` applies solution-wide: `Nullable` enabled, .NET analyzers on with `EnforceCodeStyleInBuild`, XML docs generated, deterministic + embedded-symbol builds. `TreatWarningsAsErrors` is **false** except that deprecation warnings can be promoted via `DeprecationErrorLevel`.
+
+## Max effort: a capacity limit, not a target
+
+When any model is set to Max effort, that is a capacity limit, not a target to spend as many tokens as possible. Choose the approach that fits each task:
+
+- **Find the best route first.** Before executing, work out the optimum way to accomplish the task, and weigh the options.
+- **Straightforward tasks and tests:** take the simple, direct route. A plain command or a short edit is the right tool when it does the job.
+- **Repetitive or bulk work:** where scripting cuts token use (many similar files, repeated checks, long output to condense), spot that first and script it.
+- **Difficult tasks:** give them the care and attention they deserve, and verify the result (run it, read the output, check the edge cases) before reporting it.
