@@ -209,3 +209,27 @@ stream.CopyToWithProgress(dest, progress => Console.Write($"\r{progress}%"));
 ## License
 
 [PolyForm Strict 1.0.0](https://github.com/opentail-net/Transformations/blob/main/LICENSE.md) — Copyright © 2026 [opentail.net](https://opentail.net)
+
+## Research evidence helpers (internal library use)
+
+Deterministic helpers for research/data work; not MCP tools and no attention-tax surface:
+
+- `ProvenanceManifest.Create/CreateText` — content SHA-256, source, retrieved UTC, known-from,
+  definition version, row count, schema hash and manifest hash. Unknown stays null/`unknown`, never zero.
+- `DenominatorCounter.Count` — entrants × horizons × splits from declared names; undeclared
+  sensitivities are flagged as uncounted rather than hidden.
+- `PointInTimeGuard.Evaluate` — known-from from announcement/filing evidence, filing lag,
+  period-end is never knowledge, future/restatement-vintage refusal.
+
+```csharp
+var manifest = ProvenanceManifest.CreateText(csv, source: "fixture", rowCount: null,
+    schemaColumns: new[] { "ticker", "close" });
+var denominator = DenominatorCounter.Count(new[] { "a", "b" }, new[] { "5d", "20d" }, new[] { "all" });
+var guard = PointInTimeGuard.Evaluate(decisionDate,
+    new PointInTimeFact(PeriodEnd: periodEnd, FiledOn: filedOn));
+```
+
+Packet quote verification lives in MiCroPup Contracts (`PacketQuoteVerifier`), because packets are
+an OpenTail colleague/Stingray concern rather than a general Transformations concern.
+
+Note: `Transformations.Tests` includes a net11 target, so SDK 10 cannot run that test project directly; helper tests are harness-verified locally until SDK 11/CI runs them.

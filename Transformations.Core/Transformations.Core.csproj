@@ -41,6 +41,9 @@
     <Compile Include="..\Transformations\ObjectDelta.cs" Link="ObjectDelta.cs" />
     <Compile Include="..\Transformations\Resilience.cs" Link="Resilience.cs" />
     <Compile Include="..\Transformations\SemanticStringComparer.cs" Link="SemanticStringComparer.cs" />
+    <Compile Include="..\Transformations\ProvenanceManifest.cs" Link="ProvenanceManifest.cs" />
+    <Compile Include="..\Transformations\DenominatorCounter.cs" Link="DenominatorCounter.cs" />
+    <Compile Include="..\Transformations\PointInTimeGuard.cs" Link="PointInTimeGuard.cs" />
     <Compile Include="..\Transformations\StopwatchHelper.cs" Link="StopwatchHelper.cs" />
     <Compile Include="..\Transformations\StreamHelper.cs" Link="StreamHelper.cs" />
     <Compile Include="..\Transformations\StreamExtensions.cs" Link="StreamExtensions.cs" />
