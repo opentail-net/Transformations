@@ -17,11 +17,12 @@ jobs:
       - name: Setup .NET 8 to 10 (net11 commented out 2026-12-16)
         uses: actions/setup-dotnet@v4
         with:
+          # NOTE: a #-line inside the block scalar below is literal text, not a YAML comment,
+          # and setup-dotnet rejects it as an invalid version (CI run 69 failure).
           dotnet-version: |
             8.0.x
             9.0.x
             10.0.x
-            # 11.0.x  # net11 commented out 2026-12-16 at Dmitri request; restore when SDK 11 available.
 
       - name: Restore
         run: dotnet restore Transformations.sln
@@ -86,9 +87,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: xmldocs
+          # net11 xml path removed 2026-12-16; restore **/bin/Release/net11.0/*.xml when SDK 11 available.
           path: |
             **/bin/Release/net10.0/*.xml
-            # **/bin/Release/net11.0/*.xml  # net11 commented out 2026-12-16 at Dmitri request; restore when SDK 11 available.
 
   # Text extraction on Windows: the OCR package's native Tesseract binaries only load there, and file-path,
   # encoding and line-ending behaviour differ from Linux.
@@ -102,11 +103,12 @@ jobs:
       - name: Setup .NET 8 to 10 (net11 commented out 2026-12-16)
         uses: actions/setup-dotnet@v4
         with:
+          # NOTE: a #-line inside the block scalar below is literal text, not a YAML comment,
+          # and setup-dotnet rejects it as an invalid version (CI run 69 failure).
           dotnet-version: |
             8.0.x
             9.0.x
             10.0.x
-            # 11.0.x  # net11 commented out 2026-12-16 at Dmitri request; restore when SDK 11 available.
 
       - name: Test text extraction and safety corpus
         run: dotnet test Transformations.Tests/Transformations.Tests.csproj --configuration Release --filter "FullyQualifiedName~TextExtractor|FullyQualifiedName~CsvDataProfiler|FullyQualifiedName~JsonSchema"
