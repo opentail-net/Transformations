@@ -9,6 +9,7 @@ public static class JsonDiff
 {
     private const int InputDepthLimit = 256;
     private const int NumberLengthLimit = 4096;
+    internal static string SerializeValue(JsonElement value) => JsonSerializer.Serialize(value, ValueOptions);
     private static readonly JsonDocumentOptions ParseOptions = new() { MaxDepth = InputDepthLimit };
     private static readonly JsonSerializerOptions ValueOptions = new() { MaxDepth = InputDepthLimit };
 
@@ -40,9 +41,9 @@ public static class JsonDiff
         return new JsonDiffResult(state.Changes, state.StopReason);
     }
 
-    private static string Escape(string name) => name.Replace("~", "~0").Replace("/", "~1");
+    internal static string Escape(string name) => name.Replace("~", "~0").Replace("/", "~1");
 
-    private static void Validate(JsonElement value, int depth, string path)
+    internal static void Validate(JsonElement value, int depth, string path)
     {
         if (depth > InputDepthLimit)
             throw new JsonException("JSON exceeds the supported input depth.");
@@ -71,7 +72,7 @@ public static class JsonDiff
         }
     }
 
-    private static bool ScalarEqual(JsonElement left, JsonElement right)
+    internal static bool ScalarEqual(JsonElement left, JsonElement right)
     {
         if (left.ValueKind != right.ValueKind) return false;
         return left.ValueKind switch
@@ -118,7 +119,7 @@ public static class JsonDiff
     private static Dictionary<string, JsonElement> Properties(JsonElement value) =>
         value.EnumerateObject().ToDictionary(p => p.Name, p => p.Value, StringComparer.Ordinal);
 
-    private static bool Equal(JsonElement left, JsonElement right)
+    internal static bool Equal(JsonElement left, JsonElement right)
     {
         if (left.ValueKind != right.ValueKind) return false;
         if (left.ValueKind == JsonValueKind.Object)

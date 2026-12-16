@@ -22,4 +22,63 @@ Values are omitted by default. Set `IncludeValues` to capture them and request t
 
 `MaxDepth` and `MaxChanges` bound the report. Check `IsComplete` and `StopReason` before interpreting an empty or partial result. Inputs with duplicate property names, numbers longer than 4,096 characters, or depth beyond 256 are rejected with `JsonException`. The string overload also rejects malformed JSON.
 
-The API reports changes for review. It does not generate or apply JSON Patch, match array records by identity, or redact values. Use an allowlist or redaction policy before including values in external reports.
+JsonDiff reports changes for review. It does not generate or apply JSON Patch, match array records by identity, or redact values. Use an allowlist or redaction policy before including values in external reports.
+
+## API payload policies
+
+Use `JsonPayloadDiff` when arrays contain records with stable string IDs or when
+volatile fields should be ignored.
+
+```csharp
+var result = JsonPayloadDiff.Compare(oldJson, newJson, new JsonPayloadDiffOptions
+{
+    ArrayKeys = [new("/customers", "id")],
+    IgnorePaths = ["/requestId", "/customers/*/updatedAt"]
+});
+
+foreach (var change in result.Changes)
+    Console.WriteLine($"{change.Kind} {change.BeforePath} -> {change.AfterPath}");
+```
+
+Paths are JSON Pointers with an entire `*` segment matching one segment.
+The empty path identifies the root. Array key rules must not overlap. Each
+compared keyed array requires unique, nonempty string IDs. Records are matched
+by ID, so reordering alone produces no changes. Paths refer to physical indices
+in each input. Arrays without a key rule are compared by position.
+
+`PossibleShapeChange` flags object property additions or removals and JSON
+type changes. It is a review hint and does not establish API compatibility.
+Values are omitted by default. When values are requested, containers are withheld
+if any ignore rules are configured, to avoid exposing ignored descendants.
+Paths and scalar values can still be sensitive. Check `IsComplete` and
+`StopReason` when using depth or change limits. A depth limit can conservatively
+report incomplete comparison even if differences lie in ignored fields.
+
+## Incremental indexing
+
+```csharp
+using Transformations.Diff.Indexing;
+
+var before = new IndexSnapshot("doc-1", "rev-1", "pipeline-v1", true,
+    [IndexChunk.Create("intro", "Original text")]);
+var after = new IndexSnapshot("doc-1", "rev-2", "pipeline-v1", true,
+    [IndexChunk.Create("intro", "Updated text")]);
+
+var plan = IncrementalIndexPlanner.Plan(before, after);
+if (plan.CanApply)
+    foreach (var action in plan.Actions)
+        Console.WriteLine($"{action.Kind}: {action.Chunk.Id}");
+```
+
+The caller supplies stable chunk IDs, ordered inventories and a pipeline version
+covering chunking and embedding configuration. Hashes from `IndexChunk.Create`
+use exact UTF-8 text. Supply canonical metadata when metadata changes matter.
+A pipeline version or content change requires re-embedding. Position or metadata
+changes require an update. Missing chunks are deleted only when both inventories
+are complete. Incomplete inventories produce no actions.
+
+The planner performs no storage or embedding operations. Before applying a plan,
+check its expected revision and pipeline version against the current stored
+state atomically, then persist the target versions with the changes. The caller
+is responsible for retries, obtaining authoritative inventories and supplying
+new content to the embedding service.
