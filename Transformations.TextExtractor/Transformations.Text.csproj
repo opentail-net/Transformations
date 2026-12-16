@@ -1,7 +1,21 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
 	<PropertyGroup>
+		<!-- net11.0 is included only when the SDK can target it (SDK 11 or later): a plain build on
+		     SDK 10 would otherwise fail with NETSDK1045. This is the same conditional pattern used
+		     by MiCroPup. SDK 11+ builds/packs therefore keep the net11.0 asset; SDK 10 builds
+		     net8.0;net9.0;net10.0. -->
+		<TargetFrameworks>net8.0;net9.0;net10.0</TargetFrameworks>
+	</PropertyGroup>
+	<!-- Major-version check, not a version comparison, so preview suffixes such as
+	     11.0.100-preview.6 still count. -->
+	<PropertyGroup Condition="'$(NETCoreSdkVersion)' != ''">
+		<_TransformationsSdkMajor>$(NETCoreSdkVersion.Split('.')[0])</_TransformationsSdkMajor>
+	</PropertyGroup>
+	<PropertyGroup Condition="'$(_TransformationsSdkMajor)' != '' And $(_TransformationsSdkMajor) &gt;= 11">
 		<TargetFrameworks>net8.0;net9.0;net10.0;net11.0</TargetFrameworks>
+	</PropertyGroup>
+	<PropertyGroup>
 		<ImplicitUsings>enable</ImplicitUsings>
 		<Nullable>enable</Nullable>
 		<GenerateAssemblyInfo>false</GenerateAssemblyInfo>
