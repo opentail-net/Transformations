@@ -295,7 +295,7 @@ public static class SqlHelper
         {
             // Direct character passing.
             // Handles C# null to Database DBNull.Value.
-            Value = (object?)value ?? DBNull.Value
+            Value = (object?)value?.ToString() ?? DBNull.Value
         };
     }
 
@@ -605,7 +605,7 @@ public static class SqlHelper
     /// <param name="parameterName">Name of the parameter.</param>
     /// <param name="databaseType">Type of the SQL database parameter.</param>
     /// <returns>The result.</returns>
-    public static SqlParameter ToSqlParameter(this float value, string parameterName, SqlDbType databaseType = SqlDbType.Float)
+    public static SqlParameter ToSqlParameter(this float value, string parameterName, SqlDbType databaseType = SqlDbType.Real)
     {
         return new SqlParameter(parameterName, databaseType).SetValue(value);
     }
@@ -753,9 +753,9 @@ public static class SqlHelper
     /// <param name="parameterName">Name of the parameter.</param>
     /// <param name="databaseType">Type of the SQL database parameter.</param>
     /// <returns>The result.</returns>
-    public static SqlParameter ToSqlParameter(this char value, string parameterName, SqlDbType databaseType = SqlDbType.Char)
+    public static SqlParameter ToSqlParameter(this char value, string parameterName, SqlDbType databaseType = SqlDbType.NChar)
     {
-        return new SqlParameter(parameterName, databaseType).SetValue(value);
+        return new SqlParameter(parameterName, databaseType, 1) { Value = value.ToString() };
     }
 
     /// <summary>

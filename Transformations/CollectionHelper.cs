@@ -168,7 +168,8 @@ public static class CollectionHelper
     public static int AddRangeUnique<T>(this ICollection<T> collection, IEnumerable<T> values)
     {
         var count = 0;
-        foreach (var value in values)
+        // The source can be a deferred projection over the destination.
+        foreach (var value in new List<T>(values))
         {
             if (collection.AddUnique(value))
             {

@@ -132,3 +132,5 @@ string csv = dataTable.ToCsv();
 `DataTable.ConvertToList<T>()` skips database nulls when testing conversions and maps
 non-null values in subsequent rows. Unsigned SQL parameter defaults are `Int` for
 `ushort`, `BigInt` for `uint`, and `Decimal(20,0)` for `ulong`.
+
+Character and single-precision floating-point defaults are `NChar(1)` and `Real`.

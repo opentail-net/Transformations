@@ -1,3 +1,6 @@
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
 using System;
 using System.Data;
 using NUnit.Framework;
@@ -78,4 +81,66 @@ public class DataAndUrlConversionBoundaryTests
         Assert.That(present.ConvertTo(), Is.EqualTo(value.ConvertTo()));
         Assert.That(missing.ConvertTo(), Is.Null);
     }
+    [Test]
+    public void SqlParameters_UseUnicodeAndSinglePrecisionDefaults()
+    {
+        var character = '界'.ToSqlParameter("@character");
+        var nullableCharacter = ((char?)'界').ToSqlParameter("@character");
+        var number = 1.25f.ToSqlParameter("@number");
+        Assert.That(character.SqlDbType, Is.EqualTo(SqlDbType.NChar));
+        Assert.That(character.Size, Is.EqualTo(1));
+        Assert.That(character.Value, Is.EqualTo("界"));
+        Assert.That(nullableCharacter.Value, Is.EqualTo(character.Value));
+        Assert.That(((char?)null).ToSqlParameter("@null").Value, Is.EqualTo(DBNull.Value));
+        Assert.That(number.SqlDbType, Is.EqualTo(SqlDbType.Real));
+        Assert.That(number.Value, Is.EqualTo(1.25f));
+        Assert.That(((float?)1.25f).ToSqlParameter("@number").SqlDbType, Is.EqualTo(number.SqlDbType));
+    }
+
+    [Test]
+    public void UrlSegments_EscapeReservedCharactersWithoutChangingSuffix()
+    {
+        Assert.That("https://example.com/users?active=true#top".AppendUrlSegment("a?b#c", "two words"),
+            Is.EqualTo("https://example.com/users/a%3Fb%23c/two%20words?active=true#top"));
+    }
+
+    [Test]
+    public void AddRangeUnique_SnapshotsDeferredSource()
+    {
+        var values = new List<int> { 1, 2, 3 };
+        int added = values.AddRangeUnique(values.Select(x => x + 10));
+        Assert.That(added, Is.EqualTo(3));
+        Assert.That(values, Is.EqualTo(new[] { 1, 2, 3, 11, 12, 13 }));
+    }
+
+    [Test]
+    public void CopyToMemory_AllocatesForRemainingBytes()
+    {
+        using var source = new SparseTailStream();
+        using var copy = source.CopyToMemory();
+        Assert.That(copy.ToArray(), Is.EqualTo(new byte[] { 1, 2, 3 }));
+        Assert.That(copy.Position, Is.Zero);
+        Assert.That(copy.Capacity, Is.LessThanOrEqualTo(1024));
+    }
+
+    private sealed class SparseTailStream : Stream
+    {
+        private long position = 4_999_997;
+        public override bool CanRead => true;
+        public override bool CanSeek => true;
+        public override bool CanWrite => false;
+        public override long Length => 5_000_000;
+        public override long Position { get => position; set => position = value; }
+        public override int Read(byte[] buffer, int offset, int count)
+        {
+            int n = (int)Math.Min(count, Math.Max(0, Length - position));
+            for (int i = 0; i < n; i++) buffer[offset + i] = (byte)(position++ - 4_999_996);
+            return n;
+        }
+        public override void Flush() { }
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+    }
+
 }

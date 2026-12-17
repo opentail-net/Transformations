@@ -272,4 +272,6 @@ GetMilliseconds throws on Int32 overflow. Use GetMillisecondsLong for the full r
 
 Use `guid.ConvertTo()` or `nullableGuid.ConvertTo()` to obtain an uppercase string.
 The generic Guid overloads are obsolete and retain their previous behavior.
-`AppendUrlSegment` appends to the path while preserving the base URL's query and fragment.
+`AppendUrlSegment` appends to the path while preserving the base URL's query and fragment. Pass unescaped path components; reserved characters are percent-encoded.
+
+`CopyToMemory` copies from the current stream position and limits eager capacity allocation.
