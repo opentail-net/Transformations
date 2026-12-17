@@ -18,7 +18,6 @@ namespace Transformations.Sql
         ///   <item><description>-2: Client timeout</description></item>
         ///   <item><description>53: Could not open a connection to SQL Server (network path not found)</description></item>
         ///   <item><description>121: Semaphore timeout period has expired</description></item>
-        ///   <item><description>20: Instance does not support encryption</description></item>
         ///   <item><description>64: Connection was successfully established but then dropped</description></item>
         ///   <item><description>233: Connection initialization error</description></item>
         ///   <item><description>921: Database not yet recovered</description></item>

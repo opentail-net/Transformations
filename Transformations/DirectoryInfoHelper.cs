@@ -130,6 +130,7 @@ public static class DirectoryInfoHelper
     /// <summary>
     /// Searches the provided directory recursively and returns the first file matching the provided pattern.
     /// </summary>
+    /// <remarks>Directory links and other reparse points are skipped.</remarks>
     /// <param name = "directory">The directory.</param>
     /// <param name = "pattern">The pattern.</param>
     /// <returns>The found file</returns>
@@ -140,56 +141,33 @@ public static class DirectoryInfoHelper
     /// </code>
     /// </example>
     public static FileInfo? FindFileRecursive(this DirectoryInfo directory, string pattern)
-    {
-        var files = directory.GetFiles(pattern);
-        if (files.Length > 0)
-        {
-            return files[0];
-        }
-
-        foreach (var subDirectory in directory.GetDirectories())
-        {
-            var foundFile = subDirectory.FindFileRecursive(pattern);
-            if (foundFile != null)
-            {
-                return foundFile;
-            }
-        }
-
-        return null;
-    }
+        => FindFileRecursiveCore(directory, current => current.GetFiles(pattern).FirstOrDefault());
 
     /// <summary>
-    /// Searches the provided directory recursively and returns the first file matching to the provided predicate.
+    /// Searches recursively for the first matching file. Directory links and other
+    /// reparse points are skipped.
     /// </summary>
-    /// <param name = "directory">The directory.</param>
-    /// <param name = "predicate">The predicate.</param>
-    /// <returns>The found file</returns>
-    /// <example>
-    /// <code>
-    /// var directory = new DirectoryInfo(@"c:\");
-    /// var file = directory.FindFileRecursive(f => f.Extension == ".ini");
-    /// </code>
-    /// </example>
+    /// <param name="directory">The directory.</param>
+    /// <param name="predicate">The file predicate.</param>
+    /// <returns>The found file, or null if no file matches.</returns>
     public static FileInfo? FindFileRecursive(this DirectoryInfo directory, Func<FileInfo, bool> predicate)
+        => FindFileRecursiveCore(directory, current => current.GetFiles().FirstOrDefault(predicate));
+
+    private static FileInfo? FindFileRecursiveCore(DirectoryInfo directory, Func<DirectoryInfo, FileInfo?> find)
     {
-        foreach (var file in directory.GetFiles())
+        var pending = new Stack<DirectoryInfo>();
+        pending.Push(directory);
+        while (pending.Count > 0)
         {
-            if (predicate(file))
-            {
-                return file;
-            }
-        }
+            DirectoryInfo current = pending.Pop();
+            if ((current.Attributes & FileAttributes.ReparsePoint) != 0) continue;
+            FileInfo? match = find(current);
+            if (match != null) return match;
 
-        foreach (var subDirectory in directory.GetDirectories())
-        {
-            var foundFile = subDirectory.FindFileRecursive(predicate);
-            if (foundFile != null)
-            {
-                return foundFile;
-            }
+            DirectoryInfo[] children = current.GetDirectories();
+            for (int i = children.Length - 1; i >= 0; i--)
+                if ((children[i].Attributes & FileAttributes.ReparsePoint) == 0) pending.Push(children[i]);
         }
-
         return null;
     }
 

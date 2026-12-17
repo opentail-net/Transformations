@@ -13,7 +13,7 @@ namespace Transformations
         /// Appends URL segments using exactly one forward slash between components.
         /// </summary>
         /// <param name="baseUri">Base URI string.</param>
-        /// <param name="segments">Unescaped URL path segments to append.</param>
+        /// <param name="segments">Unescaped URL path segments to append. Dot components are rejected.</param>
         /// <returns>Combined URI string.</returns>
         public static string AppendUrlSegment(this string baseUri, params string[] segments)
         {
@@ -52,8 +52,11 @@ namespace Transformations
                     sb.Append('/');
                 }
 
-                // Escape each path component while retaining support for slash-separated input.
-                sb.Append(string.Join("/", Array.ConvertAll(cleanSegment.Split('/'), Uri.EscapeDataString)));
+                // Reject dot components before escaping, including in slash-separated input.
+                string[] components = cleanSegment.Split('/');
+                if (Array.Exists(components, component => component is "." or ".."))
+                    throw new ArgumentException("URL segments cannot contain dot path components.", nameof(segments));
+                sb.Append(string.Join("/", Array.ConvertAll(components, Uri.EscapeDataString)));
             }
 
             return sb.Append(suffix).ToString();
