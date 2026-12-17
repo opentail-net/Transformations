@@ -252,3 +252,15 @@ Synchronous retries propagate cancellation immediately.
 Integer conversions return the configured default on overflow. Month helpers reject invalid
 weekdays. Semantic truncation counts recognized HTML references as one character and treats
 unrecognized ampersands as text.
+### Link and date behavior
+
+Bootstrap option lists accept HTTP and HTTPS URLs and relative paths, queries or fragments.
+They omit unsafe schemes, network-path references, backslashes and whitespace. Values are
+HTML-encoded after validation. Encode spaces in URLs before passing them in.
+
+Duration formatting prefixes negative values with a minus sign. DateDiff defaults to
+completed intervals, truncating toward zero. Passing false counts calendar boundaries
+as in SQL Server, with Sunday as the week boundary. DayOfYear and Weekday count days.
+Calendar intervals use Gregorian dates and require the original day of month in completed mode.
+DateTime values are treated as wall-clock times.
+Collection string joins preserve empty elements and skip nulls.

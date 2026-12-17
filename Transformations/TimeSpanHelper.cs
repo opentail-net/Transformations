@@ -56,6 +56,16 @@ public static class TimeSpanHelper
     /// </returns>
     public static string ToReadableTimeString(this TimeSpan timespan, OutputFormat outputFormat = OutputFormat.ShorthandTime)
     {
+        bool negative = timespan < TimeSpan.Zero;
+        // The magnitude of MinValue exceeds MaxValue by one tick. The formats
+        // below have millisecond precision, so both magnitudes format identically.
+        var magnitude = timespan == TimeSpan.MinValue ? TimeSpan.MaxValue : timespan.Duration();
+        var formatted = FormatMagnitude(magnitude, outputFormat);
+        return negative && Enum.IsDefined(outputFormat) ? "-" + formatted : formatted;
+    }
+
+    private static string FormatMagnitude(TimeSpan timespan, OutputFormat outputFormat)
+    {
         switch (outputFormat)
         {
             case OutputFormat.VerboseTotalTime:
