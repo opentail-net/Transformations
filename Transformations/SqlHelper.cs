@@ -630,9 +630,14 @@ public static class SqlHelper
     /// <param name="databaseType">Type of the SQL database parameter.
     /// </param>
     /// <returns>The result.</returns>
-    public static SqlParameter ToSqlParameter(this ulong value, string parameterName, SqlDbType databaseType = SqlDbType.BigInt)
+    public static SqlParameter ToSqlParameter(this ulong value, string parameterName, SqlDbType databaseType = SqlDbType.Decimal)
     {
-        return new SqlParameter(parameterName, databaseType).SetValue(value);
+        return new SqlParameter(parameterName, databaseType)
+        {
+            Precision = 20,
+            Scale = 0,
+            Value = (decimal)value
+        };
     }
 
     /// <summary>
@@ -654,9 +659,9 @@ public static class SqlHelper
     /// <param name="parameterName">Name of the parameter.</param>
     /// <param name="databaseType">Type of the SQL database parameter.</param>
     /// <returns>The result.</returns>
-    public static SqlParameter ToSqlParameter(this ushort value, string parameterName, SqlDbType databaseType = SqlDbType.SmallInt)
+    public static SqlParameter ToSqlParameter(this ushort value, string parameterName, SqlDbType databaseType = SqlDbType.Int)
     {
-        return new SqlParameter(parameterName, databaseType).SetValue(value);
+        return new SqlParameter(parameterName, databaseType) { Value = (int)value };
     }
 
     /// <summary>
@@ -690,9 +695,9 @@ public static class SqlHelper
     /// <param name="parameterName">Name of the parameter.</param>
     /// <param name="databaseType">Type of the SQL database parameter.</param>
     /// <returns>The result.</returns>
-    public static SqlParameter ToSqlParameter(this uint value, string parameterName, SqlDbType databaseType = SqlDbType.Int)
+    public static SqlParameter ToSqlParameter(this uint value, string parameterName, SqlDbType databaseType = SqlDbType.BigInt)
     {
-        return new SqlParameter(parameterName, databaseType).SetValue(value);
+        return new SqlParameter(parameterName, databaseType) { Value = (long)value };
     }
 
     /// <summary>

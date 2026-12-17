@@ -27,7 +27,11 @@ namespace Transformations
                 return baseUri;
             }
 
-            string normalizedBase = baseUri.Replace('\\', '/').TrimEnd('/');
+            // Preserve the original query and fragment while extending the path.
+            int suffixStart = baseUri.IndexOfAny(new[] { '?', '#' });
+            string suffix = suffixStart < 0 ? string.Empty : baseUri[suffixStart..];
+            string path = suffixStart < 0 ? baseUri : baseUri[..suffixStart];
+            string normalizedBase = path.Replace('\\', '/').TrimEnd('/');
             var sb = new StringBuilder(normalizedBase);
 
             foreach (string segment in segments)
@@ -51,7 +55,7 @@ namespace Transformations
                 sb.Append(cleanSegment);
             }
 
-            return sb.ToString();
+            return sb.Append(suffix).ToString();
         }
 
         /// <summary>
