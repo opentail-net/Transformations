@@ -49,8 +49,7 @@ public class ZipExtractor : ITextExtractor, IPartGatedContainer
         ref long totalDecompressed = ref (budget != null ? ref budget.Used : ref localBytes);
         ref int processedEntries = ref (budget != null ? ref budget.Entries : ref localEntries);
 
-        using var ms = new MemoryStream(fileData);
-        using var zip = new ZipArchive(ms, ZipArchiveMode.Read);
+        using var zip = ZipDirectoryGuard.Open(fileData, options, "ZIP");
 
         foreach (var entry in zip.Entries)
         {
@@ -93,7 +92,7 @@ public class ZipExtractor : ITextExtractor, IPartGatedContainer
             {
                 byte[] entryBytes = ExtractionGuard.ReadEntryWithBudget(entry, maxBytes, ref totalDecompressed, options);
 
-                var detected = ContentTypeDetector.DetectMismatch(ext, entryBytes);
+                var detected = ContentTypeDetector.DetectMismatch(ext, entryBytes, options);
                 if (detected != null)
                     Warn(options, ExtractionWarningCodes.ContentTypeMismatch, name,
                         $"Entry extension '{ext}' does not match its content, which is '{detected}'.");

@@ -628,7 +628,7 @@ Security limits are intentionally conservative and apply before routing content 
 
 - `MaxInputBytes` rejects oversized input before any parser runs (default 256 MB).
 - `MaxDecompressedBytes` caps total decompressed ZIP entries, EPUB chapter and package-document bytes, and decoded EML attachment bytes. DOCX, XLSX/XLSM, PPTX, ODT and ODP files are ZIPs too: before parsing, every part is decompressed into a byte counter, so a file whose headers under-report its size is still caught.
-- `MaxContainerEntries` caps ZIP entries, EPUB spine items, EML attachments, and the number of parts in an Office/OpenDocument file.
+- `MaxContainerEntries` caps physical ZIP and EPUB entries, EML attachments, and the number of parts in an Office/OpenDocument file. ZIP central directories are validated before opening, including during format detection.
 - Limits apply per document. An Office file inside a ZIP or an email gets its own `MaxDecompressedBytes` budget; if it goes over, that file is skipped with a warning and the rest of the container is still extracted.
 - Nested ZIPs are not recursively extracted by the default pipeline; they are reported as unsupported entries.
 - Binary-looking unknown files are not extracted via the text fallback inside ZIP/EML containers.
@@ -982,3 +982,11 @@ package reference.
 ## License
 
 PolyForm Strict 1.0.0 — see [LICENSE.md](https://github.com/opentail-net/Transformations/blob/main/LICENSE.md).
+
+### Chunk offsets and archive limits
+
+Character chunks align overlap starts to word boundaries where possible. Words longer than the maximum length may be split. ChunkBySections offsets refer to a synthetic string consisting of each section body (or its title when the body is empty), separated by one newline. These offsets do not locate text in the original Markdown.
+
+ZIP and EPUB archives exceeding MaxContainerEntries are rejected before opening. This also applies to format detection and to entries outside the EPUB spine. Malformed or unsupported central directories are rejected.
+
+With HiddenTextMode.Drop, hidden Excel rows cannot supply column headers. The first visible row supplies headers, with fallback names for empty or hidden columns.

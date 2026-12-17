@@ -757,7 +757,7 @@ public class TextExtractorSanityTests
     }
 
     [Test]
-    public void ZipExtractor_EntryLimit_AddsWarningAndStops()
+    public void ZipExtractor_EntryLimit_RejectsArchiveBeforeParsing()
     {
         using var zipMs = new MemoryStream();
         using (var zip = new ZipArchive(zipMs, ZipArchiveMode.Create, leaveOpen: true))
@@ -773,12 +773,7 @@ public class TextExtractorSanityTests
         var result = _extractor.GetText("archive.zip", zipMs.ToArray(),
             new ExtractionOptions { MaxContainerEntries = 2 });
 
-        Assert.That(result.IsSuccess, Is.True);
-        Assert.That(result.Text, Does.Contain("Entry 1"));
-        Assert.That(result.Text, Does.Contain("Entry 2"));
-        Assert.That(result.Text, Does.Not.Contain("Entry 3"));
-        Assert.That(result.Warnings, Has.Count.EqualTo(1));
-        Assert.That(result.Warnings[0].Code, Is.EqualTo(ExtractionWarningCodes.ContainerEntryLimit));
+        Assert.That(result.ErrorKind, Is.EqualTo(ExtractionErrorKind.LimitExceeded));
     }
 
     [Test]

@@ -50,7 +50,7 @@ namespace Transformations.Dapper
                     var command = new CommandDefinition(sql, param, transaction, commandTimeout, commandType, cancellationToken: cancellationToken);
                     return connection.QueryAsync<T>(command);
                 },
-                retryCount: retryCount,
+                retryCount: transaction is null ? retryCount : 0,
                 initialDelay: initialDelay ?? DefaultInitialDelay,
                 shouldRetry: Transformations.Sql.SqlTransientFaultDetector.IsTransient,
                 cancellationToken: cancellationToken);
@@ -87,26 +87,17 @@ namespace Transformations.Dapper
                     var command = new CommandDefinition(sql, param, transaction, commandTimeout, commandType, cancellationToken: cancellationToken);
                     return connection.QuerySingleOrDefaultAsync<T?>(command);
                 },
-                retryCount: retryCount,
+                retryCount: transaction is null ? retryCount : 0,
                 initialDelay: initialDelay ?? DefaultInitialDelay,
                 shouldRetry: Transformations.Sql.SqlTransientFaultDetector.IsTransient,
                 cancellationToken: cancellationToken);
         }
 
         /// <summary>
-        /// Executes a non-query command with automatic retry on transient SQL faults.
+        /// Executes a non-query command once. Retry settings are retained for binary compatibility.
+        /// Use ExecuteIdempotentWithRetryAsync only when repeating the operation is safe.
         /// </summary>
-        /// <param name="connection">The database connection.</param>
-        /// <param name="sql">The SQL command.</param>
-        /// <param name="param">The command parameters.</param>
-        /// <param name="transaction">The transaction to use.</param>
-        /// <param name="commandTimeout">Command timeout in seconds.</param>
-        /// <param name="commandType">The command type.</param>
-        /// <param name="retryCount">Number of retries after the initial attempt.</param>
-        /// <param name="initialDelay">Initial delay before first retry (doubles each retry).</param>
-        /// <param name="cancellationToken">Cancellation token.</param>
-        /// <returns>The number of rows affected.</returns>
-        public static Task<int> ExecuteWithRetryAsync(
+        public static async Task<int> ExecuteWithRetryAsync(
             this IDbConnection connection,
             string sql,
             object? param = null,
@@ -117,15 +108,34 @@ namespace Transformations.Dapper
             TimeSpan? initialDelay = null,
             CancellationToken cancellationToken = default)
         {
+            cancellationToken.ThrowIfCancellationRequested();
+            var command = new CommandDefinition(sql, param, transaction, commandTimeout, commandType, cancellationToken: cancellationToken);
+            return await connection.ExecuteAsync(command).ConfigureAwait(false);
+        }
+
+        /// <summary>
+        /// Retries an explicitly idempotent command on transient failures approved by the caller.
+        /// The caller must ensure that a lost acknowledgement cannot cause duplicate effects.
+        /// Retry transactions as complete units outside this method.
+        /// </summary>
+        public static Task<int> ExecuteIdempotentWithRetryAsync(
+            this IDbConnection connection,
+            string sql,
+            Func<Exception, bool> shouldRetry,
+            object? param = null,
+            int? commandTimeout = null,
+            CommandType? commandType = null,
+            int retryCount = DefaultRetryCount,
+            TimeSpan? initialDelay = null,
+            CancellationToken cancellationToken = default)
+        {
+            ArgumentNullException.ThrowIfNull(shouldRetry);
             return Resilience.RetryAsync(
-                operation: () =>
-                {
-                    var command = new CommandDefinition(sql, param, transaction, commandTimeout, commandType, cancellationToken: cancellationToken);
-                    return connection.ExecuteAsync(command);
-                },
+                operation: () => connection.ExecuteAsync(new CommandDefinition(
+                    sql, param, commandTimeout: commandTimeout, commandType: commandType, cancellationToken: cancellationToken)),
                 retryCount: retryCount,
                 initialDelay: initialDelay ?? DefaultInitialDelay,
-                shouldRetry: Transformations.Sql.SqlTransientFaultDetector.IsTransient,
+                shouldRetry: ex => Transformations.Sql.SqlTransientFaultDetector.IsTransient(ex) && shouldRetry(ex),
                 cancellationToken: cancellationToken);
         }
 
@@ -160,7 +170,7 @@ namespace Transformations.Dapper
                     var command = new CommandDefinition(sql, param, transaction, commandTimeout, commandType, cancellationToken: cancellationToken);
                     return connection.ExecuteScalarAsync<T?>(command);
                 },
-                retryCount: retryCount,
+                retryCount: transaction is null ? retryCount : 0,
                 initialDelay: initialDelay ?? DefaultInitialDelay,
                 shouldRetry: Transformations.Sql.SqlTransientFaultDetector.IsTransient,
                 cancellationToken: cancellationToken);

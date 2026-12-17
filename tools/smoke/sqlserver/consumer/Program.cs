@@ -34,7 +34,7 @@ internal static class Program
             ("Sql: a command timeout (-2) is transient", CommandTimeoutIsTransient),
             ("Sql: a deadlock victim (1205) is transient", DeadlockIsTransient),
             ("Dapper: a deadlock is retried and the batch succeeds once the lock is released", DapperRetriesDeadlock),
-            ("Dapper: a command timeout is retried up to retryCount", DapperRetriesTimeout),
+            ("Dapper: a command timeout surfaces without repeating the write", DapperRetriesTimeout),
             ("Dapper: a unique violation is not retried (one attempt)", DapperUniqueViolationIsNotRetried),
             ("Dapper: QueryWithRetryAsync returns the row", DapperQueryReturnsRow),
             ("EF: SaveChangesWithRetryAsync saves and reads back", EfSavesAndReadsBack),
@@ -134,7 +134,10 @@ internal static class Program
         var (rows, error) = await WithDeadlockHolder(async () =>
         {
             await using var victim = new SqlConnection(ConnectionString(pooling: false));
-            return await victim.ExecuteWithRetryAsync(VictimBatch, retryCount: 3, initialDelay: TimeSpan.FromMilliseconds(100));
+            // This test retries only a deadlock victim, whose transaction was rolled back.
+            return await victim.ExecuteIdempotentWithRetryAsync(VictimBatch,
+                shouldRetry: ex => ex is SqlException { Number: 1205 },
+                retryCount: 3, initialDelay: TimeSpan.FromMilliseconds(100));
         });
 
         Expect(error is null, $"the retry succeeded (was {Describe(error)})");
@@ -153,7 +156,7 @@ internal static class Program
             initialDelay: TimeSpan.FromMilliseconds(50)));
 
         Expect(Transformations.Sql.SqlTransientFaultDetector.IsTransient(error), $"the final error is transient ({Describe(error)})");
-        Expect(Attempts() == 2, $"retryCount 1 means two attempts (was {Attempts()})");
+        Expect(Attempts() == 1, $"the write was attempted once (was {Attempts()})");
     }
 
     private static async Task DapperUniqueViolationIsNotRetried()

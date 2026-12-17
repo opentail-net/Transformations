@@ -32,11 +32,10 @@ public class EpubExtractor : ITextExtractor
     /// <inheritdoc />
     public string ExtractText(byte[] fileData, ExtractionOptions? options)
     {
-        using var ms = new MemoryStream(fileData);
-        return ExtractFromStream(ms, options);
+        return ExtractFromArchive(fileData, options);
     }
 
-    private string ExtractFromStream(Stream stream, ExtractionOptions? options)
+    private string ExtractFromArchive(byte[] data, ExtractionOptions? options)
     {
         long maxBytes = options?.MaxDecompressedBytes ?? 512L * 1024 * 1024;
         int maxEntries = options?.MaxContainerEntries ?? 10_000;
@@ -53,7 +52,10 @@ public class EpubExtractor : ITextExtractor
         end = Math.Min(end, max);
         bool pageMarkers = options?.IncludePageMarkers == true;
 
-        using var zip = new ZipArchive(stream, ZipArchiveMode.Read);
+        using var zip = ZipDirectoryGuard.Open(data, options, "EPUB");
+        if (zip.Entries.Count > maxEntries - processedEntries)
+            throw new ExtractionLimitExceededException("EPUB entries exceed the shared container limit.");
+        processedEntries += zip.Entries.Count;
 
         // 1. Find the OPF path via META-INF/container.xml
         var opfPath = FindOpfPath(zip, maxBytes, ref totalBytes, options);
@@ -76,14 +78,6 @@ public class EpubExtractor : ITextExtractor
         foreach (var (href, mediaType) in spineItems)
         {
             ExtractionGuard.ThrowIfCancellationRequested(options);
-            if (processedEntries >= maxEntries)
-            {
-                Warn(options, ExtractionWarningCodes.ContainerEntryLimit, href, $"Stopped after {processedEntries} EPUB spine entries.");
-                break;
-            }
-
-            processedEntries++;
-
             if (!IsHtmlMediaType(mediaType))
             {
                 Warn(options, ExtractionWarningCodes.ContainerUnsupportedEntry, href, $"Skipped EPUB spine item with media type '{mediaType}'.");

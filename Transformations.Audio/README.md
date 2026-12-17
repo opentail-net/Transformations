@@ -260,3 +260,5 @@ Every algorithm swap in this package's history was decided by a repeatable fidel
 ## License
 
 [PolyForm Strict 1.0.0](https://github.com/opentail-net/Transformations/blob/main/LICENSE.md) — Copyright © 2026 [opentail.net](https://opentail.net)
+
+The PCM16 WAV reader respects the declared RIFF boundary. Chunks that cross it are rejected, and trailing bytes are ignored.

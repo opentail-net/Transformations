@@ -12,7 +12,7 @@ internal static class ContentTypeDetector
     /// Inspects the first bytes of <paramref name="data"/> and returns the most likely
     /// file extension (with dot), or <c>null</c> when the format cannot be identified.
     /// </summary>
-    internal static string? SniffExtension(byte[] data)
+    internal static string? SniffExtension(byte[] data, ExtractionOptions? options = null)
     {
         if (data.Length < 4) return null;
 
@@ -26,7 +26,7 @@ internal static class ContentTypeDetector
 
         // ZIP / OOXML / EPUB: PK\x03\x04
         if (data[0] == 0x50 && data[1] == 0x4B && data[2] == 0x03 && data[3] == 0x04)
-            return SniffZipFamily(data);
+            return SniffZipFamily(data, options);
 
         if (SniffImage(data) is { } image)
             return image;
@@ -164,11 +164,11 @@ internal static class ContentTypeDetector
     /// contradicts its extension (a DOCX named <c>invoice.pdf</c>, a PDF named <c>notes.txt</c>), or
     /// <c>null</c> when they agree, the file has no extension, or the content signal is weak.
     /// </summary>
-    internal static string? DetectMismatch(string extension, byte[] data)
+    internal static string? DetectMismatch(string extension, byte[] data, ExtractionOptions? options = null)
     {
         if (string.IsNullOrEmpty(extension)) return null;
 
-        var sniffed = SniffExtension(data);
+        var sniffed = SniffExtension(data, options);
         if (sniffed == null || !StrongFamilies.TryGetValue(sniffed, out var contentFamily))
             return null; // nothing recognised, or only a text heuristic (RTF/HTML/EML)
 
@@ -181,12 +181,11 @@ internal static class ContentTypeDetector
         return sniffed;
     }
 
-    private static string SniffZipFamily(byte[] data)
+    private static string SniffZipFamily(byte[] data, ExtractionOptions? options)
     {
         try
         {
-            using var ms = new MemoryStream(data);
-            using var zip = new ZipArchive(ms, ZipArchiveMode.Read);
+            using var zip = ZipDirectoryGuard.Open(data, options, "ZIP detection");
 
             // EPUB and OpenDocument name their type in a "mimetype" entry; OpenDocument has no [Content_Types].xml.
             var mimeEntry = zip.GetEntry("mimetype");
@@ -213,7 +212,7 @@ internal static class ContentTypeDetector
             if (xml.Contains("presentationml", StringComparison.Ordinal))    return ".pptx";
             if (xml.Contains("opendocument", StringComparison.Ordinal))      return ".odt";
         }
-        catch { }
+        catch (Exception ex) when (ex is not (ExtractionLimitExceededException or OperationCanceledException)) { }
 
         return ".zip";
     }

@@ -59,7 +59,7 @@ namespace Transformations.Sql.Tests
         [TestCase(53)]
         [TestCase(121)]
         [TestCase(1205)]
-        [TestCase(1221)]
+        [TestCase(1222)]
         [TestCase(10053)]
         [TestCase(10054)]
         [TestCase(40197)]
@@ -73,6 +73,8 @@ namespace Transformations.Sql.Tests
             Assert.That(SqlTransientFaultDetector.IsTransient(ex), Is.True);
         }
 
+        [TestCase(1221)]
+        [TestCase(20)]
         [TestCase(547)]
         [TestCase(2627)]
         [TestCase(8152)]
@@ -108,7 +110,7 @@ namespace Transformations.Sql.Tests
             int[] documented =
             {
                 -2, 53, 64, 121, 233, 921,
-                1205, 1221, 1807,
+                1205, 1222, 1807,
                 8628, 8645,
                 10053, 10054, 10060,
                 10928, 10929, 10936,
@@ -119,6 +121,15 @@ namespace Transformations.Sql.Tests
             };
 
             Assert.That(SqlTransientFaultDetector.GetTransientErrorNumbers().OrderBy(n => n), Is.EqualTo(documented.OrderBy(n => n)));
+        }
+
+        [Test]
+        public void GetTransientErrorNumbers_CannotModifyDetector()
+        {
+            var numbers = SqlTransientFaultDetector.GetTransientErrorNumbers();
+            Assert.That(numbers, Is.Not.InstanceOf<HashSet<int>>());
+            Assert.Throws<NotSupportedException>(() => ((ICollection<int>)numbers).Clear());
+            Assert.That(SqlTransientFaultDetector.IsTransient(CreateSqlException(1222)), Is.True);
         }
 
         [Test]

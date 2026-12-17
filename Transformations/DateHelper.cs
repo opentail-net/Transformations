@@ -369,23 +369,23 @@ using System.Globalization;
         /// <param name="interval">The interval.</param>
         /// <param name="lengthOfTime">The length of time.</param>
         /// <returns>The result.</returns>
+        /// <exception cref="OverflowException">The result is outside the range of Int32.</exception>
         public static int GetMilliseconds(TimeInterval interval, int lengthOfTime)
-        {
-            switch (interval)
-            {
-                case TimeInterval.Hour:
-                    return lengthOfTime * 1000 * 60 * 60;
-                case TimeInterval.Minute:
-                    return lengthOfTime * 1000 * 60;
-                case TimeInterval.Second:
-                    return lengthOfTime * 1000;
-                case TimeInterval.Millisecond:
-                    return lengthOfTime;
-                default:
-                    return 0;
-            }
-        }
+            => checked((int)GetMillisecondsLong(interval, lengthOfTime));
 
+        /// <summary>Converts a time interval to milliseconds using a 64-bit result.</summary>
+        /// <param name="interval">The unit of time.</param>
+        /// <param name="lengthOfTime">The signed number of units.</param>
+        /// <returns>Milliseconds, or zero for an unknown interval.</returns>
+        public static long GetMillisecondsLong(TimeInterval interval, int lengthOfTime)
+            => interval switch
+            {
+                TimeInterval.Hour => (long)lengthOfTime * 3_600_000,
+                TimeInterval.Minute => (long)lengthOfTime * 60_000,
+                TimeInterval.Second => (long)lengthOfTime * 1_000,
+                TimeInterval.Millisecond => lengthOfTime,
+                _ => 0
+            };
         /// <summary>
         /// Calculates the age based on today.
         /// </summary>

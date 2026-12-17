@@ -1,6 +1,6 @@
 # Transformations.Dapper
 
-Resilient Dapper query wrappers with built-in transient SQL fault detection — drop-in replacements for standard Dapper methods that automatically retry on deadlocks, timeouts, and Azure SQL throttling.
+Resilient Dapper query wrappers with built-in transient SQL fault detection — wrappers for standard Dapper methods that automatically retry on deadlocks, timeouts, and Azure SQL throttling.
 
 [![NuGet](https://img.shields.io/nuget/v/Transformations.Dapper.svg)](https://nuget.org/packages/Transformations.Dapper)
 [![.NET 8 | 9 | 10 | 11](https://img.shields.io/badge/.NET-8%20%7C%209%20%7C%2010%20%7C%2011-blue)]()
@@ -40,7 +40,7 @@ var user = await connection.QuerySingleOrDefaultWithRetryAsync<User>(
     "SELECT * FROM Users WHERE Id = @Id",
     new { Id = userId });
 
-// Execute (INSERT/UPDATE/DELETE) and scalar
+// Execute once (INSERT/UPDATE/DELETE), then read a scalar
 int affected = await connection.ExecuteWithRetryAsync(
     "DELETE FROM Sessions WHERE ExpiredAt < @Now", new { Now = DateTime.UtcNow });
 
@@ -48,15 +48,31 @@ int count = await connection.ExecuteScalarWithRetryAsync<int>(
     "SELECT COUNT(*) FROM Users WHERE Active = 1");
 ```
 
+`ExecuteWithRetryAsync` executes once, including when retry settings are supplied. Its existing
+signature remains available for compatibility. A lost acknowledgement can leave a write's outcome
+unknown. Use `ExecuteIdempotentWithRetryAsync` only when the operation is safe to repeat, and
+supply a predicate that approves the transient errors you want retried.
+
+```csharp
+int affected = await connection.ExecuteIdempotentWithRetryAsync(
+    "UPDATE Sessions SET IsExpired = 1 WHERE Id = @Id",
+    shouldRetry: ex => ex is Microsoft.Data.SqlClient.SqlException { Number: 1205 },
+    param: new { Id = sessionId });
+```
+
+Use the idempotent helper only if repeated execution has no additional business effects.
+Read helpers assume read-only commands. When a transaction is supplied, helpers execute once.
+Retry an entire transaction with a fresh transaction in caller code.
+
 ### Transient Fault Detection
 
-`SqlTransientFaultDetector.IsTransient` classifies SQL Server errors that are safe to retry, and `TimeoutException`. It lives in
+`SqlTransientFaultDetector.IsTransient` classifies SQL Server errors that may be transient, and `TimeoutException`. It lives in
 the `Transformations.Sql` package, which this package depends on, so import that namespace. The SQL Server error numbers are:
 
 | Group | Error numbers |
 |---|---|
 | Connection and timeouts | -2 (client timeout), 53 (cannot open a connection), 121 (semaphore timeout), 64 (connection dropped after it was established), 233 (connection initialisation), 921 (database not yet recovered), 17197 (login timeout), 14355 (busy service) |
-| Locks and memory | 1205 (deadlock victim), 1221 (lock request timeout), 1807 (exclusive lock on database), 8628 and 8645 (memory grant or resource timeout) |
+| Locks and memory | 1205 (deadlock victim), 1222 (lock request timeout), 1807 (exclusive lock on database), 8628 and 8645 (memory grant or resource timeout) |
 | Transport | 10053, 10054, 10060 (network errors while sending or receiving) |
 | Azure SQL throttling and availability | 10928, 10929, 10936, 40143, 40197, 40501, 40540, 40613, 49918, 49919, 49920 |
 | In-memory OLTP | 41301, 41302, 41305, 41325, 41839 |
@@ -122,7 +138,7 @@ IReadOnlyList<SqlParameter> sqlParams = SqlParameterBridge.ToSqlParameters<MyPar
 
 | Class | Purpose | Key Members |
 |-------|---------|-------------|
-| `DapperResilienceExtensions` | Retry-wrapped Dapper | `QueryWithRetryAsync<T>`, `QuerySingleOrDefaultWithRetryAsync<T>`, `ExecuteWithRetryAsync`, `ExecuteScalarWithRetryAsync<T>` |
+| `DapperResilienceExtensions` | Retry-wrapped Dapper | `QueryWithRetryAsync<T>`, `QuerySingleOrDefaultWithRetryAsync<T>`, `ExecuteWithRetryAsync`, `ExecuteIdempotentWithRetryAsync`, `ExecuteScalarWithRetryAsync<T>` |
 | `SqlTransientFaultDetector` (in `Transformations.Sql`) | SQL error classification | `IsTransient(Exception)`, `GetTransientErrorNumbers()` |
 | `SqlParameterBridge` | Object → `SqlParameter[]` | `ToSqlParameters(object)`, `ToSqlParameters(object, typeMappings)`, `ToSqlParameters<T>(T)` |
 

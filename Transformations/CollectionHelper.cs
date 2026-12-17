@@ -229,7 +229,8 @@ public static class CollectionHelper
     {
         foreach (IEnumerable<T> childCollection in collections)
         {
-            var values = ReferenceEquals(collection, childCollection) ? new List<T>(childCollection) : childCollection;
+            // A deferred source may enumerate the destination even when it is a different object.
+            var values = new List<T>(childCollection);
             foreach (T value in values)
             {
                 collection.Add(value);

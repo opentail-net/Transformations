@@ -51,15 +51,22 @@ public static class WavePcm16Reader
 
         using BinaryReader reader = new(source, System.Text.Encoding.ASCII, leaveOpen: true);
         RequireFourCc(reader, "RIFF");
-        _ = ReadUInt32(reader);
+        uint riffSize = ReadUInt32(reader);
+        if (riffSize < 4) throw new InvalidDataException("WAV RIFF size is too small.");
         RequireFourCc(reader, "WAVE");
+        ulong remaining = riffSize - 4UL;
 
         FormatChunk? format = null;
         byte[]? data = null;
 
-        while (TryReadFourCc(reader, out var chunkId))
+        while (remaining > 0)
         {
+            if (remaining < 8) throw new InvalidDataException("WAV chunk header crosses the RIFF boundary.");
+            var chunkId = ReadFourCc(reader);
             var chunkSize = ReadUInt32(reader);
+            remaining -= 8;
+            ulong paddedSize = (ulong)chunkSize + (chunkSize & 1);
+            if (paddedSize > remaining) throw new InvalidDataException("WAV chunk crosses the RIFF boundary.");
 
             if (chunkId == "fmt ")
             {
@@ -74,14 +81,10 @@ public static class WavePcm16Reader
                 SkipChunk(source, chunkSize);
             }
 
-            if ((chunkSize & 1) == 1)
-            {
-                // Some writers omit the pad byte after a final odd-sized chunk; treat EOF as end of file.
-                if (source.ReadByte() < 0)
-                {
-                    break;
-                }
-            }
+            if ((chunkSize & 1) == 1 && source.ReadByte() < 0)
+                throw new InvalidDataException("WAV chunk padding is truncated.");
+
+            remaining -= paddedSize;
         }
 
         if (format is null)
@@ -291,24 +294,6 @@ public static class WavePcm16Reader
         }
 
         return System.Text.Encoding.ASCII.GetString(bytes);
-    }
-
-    private static bool TryReadFourCc(BinaryReader reader, out string value)
-    {
-        var bytes = reader.ReadBytes(4);
-        if (bytes.Length == 0)
-        {
-            value = string.Empty;
-            return false;
-        }
-
-        if (bytes.Length != 4)
-        {
-            throw new InvalidDataException("WAV file is truncated.");
-        }
-
-        value = System.Text.Encoding.ASCII.GetString(bytes);
-        return true;
     }
 
     private static ushort ReadUInt16(BinaryReader reader)
