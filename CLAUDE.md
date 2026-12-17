@@ -78,3 +78,5 @@ When any model is set to Max effort, that is a capacity limit, not a target to s
 - **Difficult tasks:** give them the care and attention they deserve, and verify the result (run it, read the output, check the edge cases) before reporting it.
 
 Utility safety behavior is documented in Transformations.Core/README.md. Directory copies reject links within the tree and overlapping destinations. Bulk file failures retain all exceptions. Integer overflow returns the configured default.
+
+Link validation and DateDiff modes are documented in Transformations.Core/README.md. Bootstrap links must be HTTP(S) or safe relative references. DateDiff defaults to completed intervals and can count SQL-style boundaries.

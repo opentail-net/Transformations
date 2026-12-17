@@ -1,4 +1,4 @@
-﻿using System.Diagnostics.CodeAnalysis;
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 
     /// <summary>
@@ -441,147 +441,71 @@ using System.Globalization;
         /// <param name="startDate">The start date.</param>
         /// <param name="dateInterval">The date interval.</param>
         /// <param name="endDate">The end date.</param>
-        /// <param name="notSqlDatePartCalculation">The not SQL Date Part Calculation.
-        /// The SQL calculation is flawed; null is converted to TRUE value by default.</param>
+        /// <param name="notSqlDatePartCalculation">True or null counts completed intervals, truncating toward zero.
+        /// False counts SQL-style boundaries, with Sunday as the start of a week.
+        /// DayOfYear and Weekday count days in both modes. DateTime ticks are treated as wall-clock time.</param>
         /// <returns>The <see cref="long" />.</returns>
-        /// <exception cref="System.Exception">A system exception.</exception>
-        /// <exception cref="Exception">Unknown enumerable (should not happen).</exception>
+        /// <exception cref="ArgumentOutOfRangeException">The date interval is invalid.</exception>
         public static long DateDiff(this DateTime startDate, DateInterval dateInterval, DateTime endDate, bool? notSqlDatePartCalculation = null)
         {
-            if (notSqlDatePartCalculation == null)
+            bool elapsed = notSqlDatePartCalculation ?? true;
+            long ticks = endDate.Ticks - startDate.Ticks;
+            if (dateInterval is DateInterval.Year or DateInterval.Quarter or DateInterval.Month)
             {
-                notSqlDatePartCalculation = true;
+                long months = (endDate.Year - startDate.Year) * 12L + endDate.Month - startDate.Month;
+                if (elapsed)
+                {
+                    // Require the original day of month and time to have been reached.
+                    if (endDate < startDate)
+                        return -CompletedMonths(endDate, startDate) / CalendarMonthsPerInterval(dateInterval);
+                    months = CompletedMonths(startDate, endDate);
+                    return months / CalendarMonthsPerInterval(dateInterval);
+                }
+
+                // SQL-style dates count calendar boundaries, independent of time of day.
+                return dateInterval switch
+                {
+                    DateInterval.Year => endDate.Year - startDate.Year,
+                    DateInterval.Quarter => (endDate.Year - startDate.Year) * 4L +
+                        (endDate.Month - 1) / 3 - (startDate.Month - 1) / 3,
+                    _ => months
+                };
             }
 
-            long result = 0;
-            Calendar cal = System.Threading.Thread.CurrentThread.CurrentCulture.Calendar;
-            TimeSpan ts = new TimeSpan(endDate.Ticks - startDate.Ticks);
-
-            switch (dateInterval)
+            long unit = dateInterval switch
             {
-                case DateInterval.Year:
+                DateInterval.DayOfYear or DateInterval.Day or DateInterval.Weekday => TimeSpan.TicksPerDay,
+                DateInterval.Week => TimeSpan.TicksPerDay * 7,
+                DateInterval.Hour => TimeSpan.TicksPerHour,
+                DateInterval.Minute => TimeSpan.TicksPerMinute,
+                DateInterval.Second => TimeSpan.TicksPerSecond,
+                DateInterval.Millisecond => TimeSpan.TicksPerMillisecond,
+                _ => throw new ArgumentOutOfRangeException(nameof(dateInterval))
+            };
 
-                    /*
-                    if (startDate < endDate)
-                    {
-                        while (startDate.AddYears(1) < endDate)
-                        {
-                            startDate = startDate.AddYears(1);
-                            result++;
-                        }
-                    }
-                    else if (startDate > endDate)
-                    {
-                        while (startDate.AddYears(-1) > endDate)
-                        {
-                            startDate = startDate.AddYears(-1);
-                            result--;
-                        }
-                    }
-                    */
+            if (elapsed) return ticks / unit;
 
-                    /*
-                    if ((bool)notSqlDatePartCalculation)
-                    {
-                        result = new DateTime(2015, 1, 1).Add(endDate - startDate).Year - 2015;
+            // SQL Server weeks begin on Sunday. DateTime.MinValue is a Monday.
+            if (dateInterval == DateInterval.Week)
+                return ((endDate.Ticks / TimeSpan.TicksPerDay + 1) / 7) -
+                    ((startDate.Ticks / TimeSpan.TicksPerDay + 1) / 7);
 
-                        if (endDate < startDate)
-                        {
-                            if (startDate.AddYears((int)result) < endDate)
-                            {
-                                result++;
-                            }
-                        }
-                        else
-                        {
-                            if (startDate.AddYears((int)result) > endDate)
-                            {
-                                result--;
-                            }
-                        }
-                    }
-                    else
-                    {
-                        result = cal.GetYear(endDate) - cal.GetYear(startDate);
-                    }
-                    */
-
-                    result = startDate.DateDiff(DateHelper.DateInterval.Month, endDate) / 12;
-
-                    break;
-
-                case DateInterval.Quarter:
-                    result =
-                        (long)
-                        ((((cal.GetYear(endDate) - cal.GetYear(startDate)) * 4) + ((cal.GetMonth(endDate) - 1) / 3))
-                         - ((cal.GetMonth(startDate) - 1) / 3));
-                    break;
-
-                case DateInterval.Month:
-                    if ((bool)notSqlDatePartCalculation)
-                    {
-                        bool reverseDates = false;
-                        if (endDate < startDate)
-                        {
-                            DateTime t1 = startDate;
-                            startDate = endDate;
-                            endDate = t1;
-                            reverseDates = true;
-                        }
-
-                        var monthDiff = Math.Abs((endDate.Year * 12 + (endDate.Month - 1)) - (startDate.Year * 12 + (startDate.Month - 1)));
-
-                        if (startDate.AddMonths(monthDiff) > endDate || endDate.Day < startDate.Day)
-                        {
-                            result = monthDiff - 1;
-                        }
-                        else
-                        {
-                            result = monthDiff;
-                        }
-
-                        if (reverseDates)
-                        {
-                            result = result * -1;
-                        }
-
-                        ////result = new DateTime(2015, 1, 1).Add(endDate - startDate).Month - (2014 * 12);
-                    }
-                    else
-                    {
-                        result =
-                            (long)
-                            (((cal.GetYear(endDate) - cal.GetYear(startDate)) * 12 + cal.GetMonth(endDate))
-                             - cal.GetMonth(startDate));
-                    }
-
-                    break;
-                case DateInterval.Day:
-                    result = (long)ts.TotalDays;
-                    break;
-                case DateInterval.Week:
-                    result = (long)(ts.TotalDays / 7);
-                    break;
-                case DateInterval.Hour:
-                    result = (long)ts.TotalHours;
-                    break;
-                case DateInterval.Minute:
-                    result = (long)ts.TotalMinutes;
-                    break;
-                case DateInterval.Second:
-                    result = (long)ts.TotalSeconds;
-                    break;
-                case DateInterval.Millisecond:
-                    result = (long)ts.TotalMilliseconds;
-                    break;
-
-                default:
-                    throw new Exception(string.Format("Date Interval \"{0}\" is unknown enum.", dateInterval));
-            }
-
-            return result;
+            return endDate.Ticks / unit - startDate.Ticks / unit;
         }
 
+        private static long CompletedMonths(DateTime start, DateTime end)
+        {
+            int months = (end.Year - start.Year) * 12 + end.Month - start.Month;
+            if (start.AddMonths(months) > end || end.Day < start.Day) months--;
+            return months;
+        }
+
+        private static int CalendarMonthsPerInterval(DateInterval interval) => interval switch
+        {
+            DateInterval.Year => 12,
+            DateInterval.Quarter => 3,
+            _ => 1
+        };
         /// <summary>
         /// Find Last Monday method returns the first Monday prior to a given date.
         /// </summary>

@@ -155,7 +155,7 @@ public static class CollectionConvertor
             string? name = dataRow[nameOfNameColumn]?.ToString();
             string? value = dataRow[nameOfValueColumn]?.ToString();
 
-            if (!string.IsNullOrEmpty(name) && !string.IsNullOrEmpty(value))
+            if (!string.IsNullOrEmpty(name) && IsSafeOptionUrl(value))
             {
                 // WebUtility.HtmlEncode prevents XSS if the DB contains malicious strings.
                 string safeName = WebUtility.HtmlEncode(name!);
@@ -168,6 +168,27 @@ public static class CollectionConvertor
         return stringBuilder.ToString();
     }
 
+    // Permit HTTP(S) URLs and relative paths, queries and fragments. Reject
+    // network-path references, backslashes and control characters before encoding.
+    private static bool IsSafeOptionUrl(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value) || value.Any(c => char.IsControl(c) || char.IsWhiteSpace(c) || c == '\\'))
+            return false;
+
+        if (value.StartsWith("http://", StringComparison.OrdinalIgnoreCase) ||
+            value.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+        {
+            return Uri.TryCreate(value, UriKind.Absolute, out var uri) &&
+                (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps) &&
+                !string.IsNullOrEmpty(uri.Host) && uri.IsWellFormedOriginalString();
+        }
+
+        if (value.StartsWith("//", StringComparison.Ordinal)) return false;
+        int separator = value.IndexOfAny(new[] { '/', '?', '#' });
+        int colon = value.IndexOf(':');
+        if (colon >= 0 && (separator < 0 || colon < separator)) return false;
+        return Uri.TryCreate(value, UriKind.Relative, out _);
+    }
     /// <summary>
     /// Converts a collection of name-value pairs into a Bootstrap-formatted HTML list of anchor links.
     /// </summary>
@@ -189,7 +210,7 @@ public static class CollectionConvertor
 
         foreach (var (name, value) in options)
         {
-            if (string.IsNullOrWhiteSpace(name) || string.IsNullOrWhiteSpace(value))
+            if (string.IsNullOrWhiteSpace(name) || !IsSafeOptionUrl(value))
                 continue;
 
             // Security: HTML Encode to prevent XSS
@@ -1076,20 +1097,20 @@ public static class CollectionConvertor
     /// <returns>The concatenated string.</returns>
     public static string ConvertToString<T>(this IEnumerable<T> valueList, string stringSplitter = ",")
     {
-        string result = string.Empty;
+        var result = new StringBuilder();
+        bool first = true;
 
         foreach (var item in valueList)
         {
             if (item == null)
                 continue;
 
-            if (result.Length > 0)
-                result += stringSplitter;
-
-            result += item!.ToString();
+            if (!first) result.Append(stringSplitter);
+            result.Append(item.ToString());
+            first = false;
         }
 
-        return result;
+        return result.ToString();
     }
 
     /// <summary>
@@ -1106,20 +1127,20 @@ public static class CollectionConvertor
     /// </returns>
     public static string ConvertToString(this object?[] valueList, string stringSplitter = ",")
     {
-        string result = string.Empty;
+        var result = new StringBuilder();
+        bool first = true;
 
         foreach (var item in valueList)
         {
             if (item == null)
                 continue;
 
-            if (result.Length > 0)
-                result += stringSplitter;
-
-            result += item!.ToString()!;
+            if (!first) result.Append(stringSplitter);
+            result.Append(item.ToString());
+            first = false;
         }
 
-        return result;
+        return result.ToString();
     }
 
     /*
@@ -1178,19 +1199,19 @@ public static class CollectionConvertor
         }
         else
         {
-            string result = string.Empty;
+            var result = new StringBuilder();
+            bool first = true;
             foreach (var item in itemCollection)
             {
                 if (item == null)
                     continue;
 
-                if (result.Length > 0)
-                    result += stringSplitter;
-
-                result += item.ToString() ?? string.Empty;
+                if (!first) result.Append(stringSplitter);
+                result.Append(item.ToString());
+                first = false;
             }
 
-            return result;
+            return result.ToString();
         }
     }
 
