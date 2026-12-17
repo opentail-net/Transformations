@@ -36,6 +36,7 @@
     <ProjectReference Include="..\Transformations.Web\Transformations.Web.csproj" />
     <ProjectReference Include="..\Transformations\Transformations.csproj" />
     <ProjectReference Include="..\Transformations.Diff.Schema\Transformations.Diff.Schema.csproj" />
+    <ProjectReference Include="..\Transformations.Diff.OpenApi\Transformations.Diff.OpenApi.csproj" />
   </ItemGroup>
 
   <ItemGroup>
