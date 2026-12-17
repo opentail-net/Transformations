@@ -35,6 +35,7 @@
     <ProjectReference Include="..\Transformations.Data\Transformations.Data.csproj" />
     <ProjectReference Include="..\Transformations.Web\Transformations.Web.csproj" />
     <ProjectReference Include="..\Transformations\Transformations.csproj" />
+    <ProjectReference Include="..\Transformations.Diff.Schema\Transformations.Diff.Schema.csproj" />
   </ItemGroup>
 
   <ItemGroup>

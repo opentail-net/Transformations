@@ -32,6 +32,8 @@ Pick what you need:
 | **`Transformations.EntityFramework`** | Resilient SaveChanges, ChangeTracker audit logging, IQueryable CSV export | Core + Sql + EF Core |
 | **`Transformations.Mapping`** | Zero-reflection compile-time object mapper with automatic type conversion | Core + Source Generator |
 | **`Transformations.Text`** | Multi-format text extraction and RAG chunking (PDF, DOCX, EPUB, RTF, and 15 more) | See package |
+| **`Transformations.Diff`** | Structured JSON change reporting | None |
+| **`Transformations.Diff.Schema`** | [JSON Schema comparison](Transformations.Diff.Schema/README.md) and directional compatibility assessment | Diff |
 | **`Transformations.Sql`** | SQL Server transient fault classification, shared by the data packages | SqlClient |
 | **`Transformations.Audio`** | Audio helpers: resampling, downmixing, level analysis, peak limiting | NAudio |
 

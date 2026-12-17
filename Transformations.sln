@@ -1,4 +1,4 @@
-﻿
+
 Microsoft Visual Studio Solution File, Format Version 12.00
 # Visual Studio Version 18
 VisualStudioVersion = 18.3.11527.330
@@ -65,6 +65,10 @@ EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Transformations.Diff.Markdown", "Transformations.Diff.Markdown\Transformations.Diff.Markdown.csproj", "{285D8208-1B25-4141-9C49-C87EBAC3B054}"
 EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Transformations.TextExtractor", "Transformations.TextExtractor", "{27A2EBE0-BC9C-E3B3-920D-8847CEA037D8}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Transformations.Diff.Schema", "Transformations.Diff.Schema\Transformations.Diff.Schema.csproj", "{1CC9AF24-AA31-4AE3-89FB-DB4BE848B757}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Transformations.Diff.Schema.Tool", "Transformations.Diff.Schema.Tool\Transformations.Diff.Schema.Tool.csproj", "{AAF1A1AE-712C-4D72-A750-4B86B3CBC831}"
 EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
@@ -376,6 +380,30 @@ Global
 		{285D8208-1B25-4141-9C49-C87EBAC3B054}.Release|x64.Build.0 = Release|Any CPU
 		{285D8208-1B25-4141-9C49-C87EBAC3B054}.Release|x86.ActiveCfg = Release|Any CPU
 		{285D8208-1B25-4141-9C49-C87EBAC3B054}.Release|x86.Build.0 = Release|Any CPU
+		{1CC9AF24-AA31-4AE3-89FB-DB4BE848B757}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{1CC9AF24-AA31-4AE3-89FB-DB4BE848B757}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{1CC9AF24-AA31-4AE3-89FB-DB4BE848B757}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{1CC9AF24-AA31-4AE3-89FB-DB4BE848B757}.Debug|x64.Build.0 = Debug|Any CPU
+		{1CC9AF24-AA31-4AE3-89FB-DB4BE848B757}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{1CC9AF24-AA31-4AE3-89FB-DB4BE848B757}.Debug|x86.Build.0 = Debug|Any CPU
+		{1CC9AF24-AA31-4AE3-89FB-DB4BE848B757}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{1CC9AF24-AA31-4AE3-89FB-DB4BE848B757}.Release|Any CPU.Build.0 = Release|Any CPU
+		{1CC9AF24-AA31-4AE3-89FB-DB4BE848B757}.Release|x64.ActiveCfg = Release|Any CPU
+		{1CC9AF24-AA31-4AE3-89FB-DB4BE848B757}.Release|x64.Build.0 = Release|Any CPU
+		{1CC9AF24-AA31-4AE3-89FB-DB4BE848B757}.Release|x86.ActiveCfg = Release|Any CPU
+		{1CC9AF24-AA31-4AE3-89FB-DB4BE848B757}.Release|x86.Build.0 = Release|Any CPU
+		{AAF1A1AE-712C-4D72-A750-4B86B3CBC831}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{AAF1A1AE-712C-4D72-A750-4B86B3CBC831}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{AAF1A1AE-712C-4D72-A750-4B86B3CBC831}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{AAF1A1AE-712C-4D72-A750-4B86B3CBC831}.Debug|x64.Build.0 = Debug|Any CPU
+		{AAF1A1AE-712C-4D72-A750-4B86B3CBC831}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{AAF1A1AE-712C-4D72-A750-4B86B3CBC831}.Debug|x86.Build.0 = Debug|Any CPU
+		{AAF1A1AE-712C-4D72-A750-4B86B3CBC831}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{AAF1A1AE-712C-4D72-A750-4B86B3CBC831}.Release|Any CPU.Build.0 = Release|Any CPU
+		{AAF1A1AE-712C-4D72-A750-4B86B3CBC831}.Release|x64.ActiveCfg = Release|Any CPU
+		{AAF1A1AE-712C-4D72-A750-4B86B3CBC831}.Release|x64.Build.0 = Release|Any CPU
+		{AAF1A1AE-712C-4D72-A750-4B86B3CBC831}.Release|x86.ActiveCfg = Release|Any CPU
+		{AAF1A1AE-712C-4D72-A750-4B86B3CBC831}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
