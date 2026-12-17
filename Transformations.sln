@@ -70,6 +70,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Transformations.Diff.Schema
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Transformations.Diff.Schema.Tool", "Transformations.Diff.Schema.Tool\Transformations.Diff.Schema.Tool.csproj", "{AAF1A1AE-712C-4D72-A750-4B86B3CBC831}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Transformations.Diff.OpenApi", "Transformations.Diff.OpenApi\Transformations.Diff.OpenApi.csproj", "{297DCABA-63D5-4AE9-83E6-1A818E3F81C1}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -404,6 +406,18 @@ Global
 		{AAF1A1AE-712C-4D72-A750-4B86B3CBC831}.Release|x64.Build.0 = Release|Any CPU
 		{AAF1A1AE-712C-4D72-A750-4B86B3CBC831}.Release|x86.ActiveCfg = Release|Any CPU
 		{AAF1A1AE-712C-4D72-A750-4B86B3CBC831}.Release|x86.Build.0 = Release|Any CPU
+		{297DCABA-63D5-4AE9-83E6-1A818E3F81C1}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{297DCABA-63D5-4AE9-83E6-1A818E3F81C1}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{297DCABA-63D5-4AE9-83E6-1A818E3F81C1}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{297DCABA-63D5-4AE9-83E6-1A818E3F81C1}.Debug|x64.Build.0 = Debug|Any CPU
+		{297DCABA-63D5-4AE9-83E6-1A818E3F81C1}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{297DCABA-63D5-4AE9-83E6-1A818E3F81C1}.Debug|x86.Build.0 = Debug|Any CPU
+		{297DCABA-63D5-4AE9-83E6-1A818E3F81C1}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{297DCABA-63D5-4AE9-83E6-1A818E3F81C1}.Release|Any CPU.Build.0 = Release|Any CPU
+		{297DCABA-63D5-4AE9-83E6-1A818E3F81C1}.Release|x64.ActiveCfg = Release|Any CPU
+		{297DCABA-63D5-4AE9-83E6-1A818E3F81C1}.Release|x64.Build.0 = Release|Any CPU
+		{297DCABA-63D5-4AE9-83E6-1A818E3F81C1}.Release|x86.ActiveCfg = Release|Any CPU
+		{297DCABA-63D5-4AE9-83E6-1A818E3F81C1}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
