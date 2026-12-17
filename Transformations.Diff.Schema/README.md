@@ -36,9 +36,12 @@ Supported rules include boolean schemas, types, scalar enum and const,
 properties, required, boolean additionalProperties, items, inclusive numeric
 bounds, string lengths and array lengths. Numbers must be exactly representable
 as .NET decimals for compatibility assessment. Known annotations such as title,
-description and default do not affect validation compatibility. References,
-composition, patterns, formats and other keywords currently produce unknown,
-even when unchanged. No external references are fetched.
+description and default do not affect validation compatibility.
+Local JSON Pointer references and `$defs` are supported for acyclic schemas
+without resource identifiers or validation siblings. Composition, external
+references, anchors, dynamic references, patterns, formats and other unsupported
+keywords produce unknown, even when unchanged. No external references are fetched.
+Local expansion is bounded by the schema node and depth limits.
 
 The structural report uses positional JSON comparison, so reordering a required
 array can appear in the report while remaining compatible. Values are omitted
