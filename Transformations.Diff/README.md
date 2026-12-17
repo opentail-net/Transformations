@@ -82,3 +82,38 @@ check its expected revision and pipeline version against the current stored
 state atomically, then persist the target versions with the changes. The caller
 is responsible for retries, obtaining authoritative inventories and supplying
 new content to the embedding service.
+
+## Database record snapshots
+
+Compare two in-memory `DataTable` snapshots with explicit key columns.
+
+~~~csharp
+var result = RecordDiff.Compare(previousCustomers, currentCustomers,
+    ["TenantId", "CustomerId"], new RecordDiffOptions
+    {
+        IgnoreColumns = ["UpdatedAt"],
+        IncludeValues = true
+    });
+
+if (result.IsComplete)
+    foreach (var change in result.Changes)
+        Console.WriteLine($"{change.Kind}: {string.Join(", ", change.Key)}");
+~~~
+
+Rows match by the ordered key values, including composite and binary keys.
+Modified records report changed columns. Added and removed records report the
+key only. Values are omitted by default. Keys are always included and may be
+sensitive, so review them before logging.
+
+Both tables must have the same column names and types. Column and row order
+do not affect matching. Null keys, duplicate keys, deleted rows, pending edits
+and unsupported column types are rejected. Resolve edits and supply complete
+snapshots before comparing. Strings use ordinal equality and binary values
+use content equality. Other supported scalar values use .NET equality.
+Database collation and type conversions are the caller's responsibility.
+
+The default limits are 10,000 rows and 256 columns per table and 1,000
+reported record changes. Check `IsComplete` before using the result.
+The limits do not bound the size of individual values. The caller owns the
+tables and must keep them unchanged during comparison. The API performs no
+database access or writes.
