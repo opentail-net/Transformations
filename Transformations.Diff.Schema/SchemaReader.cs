@@ -48,6 +48,9 @@ internal sealed class SchemaNode
 internal sealed class SchemaReader(List<SchemaFinding> unsupported)
 {
     private int _nodes;
+    private JsonElement _root;
+    private bool _hasIdentifiers;
+    private readonly HashSet<string> _resolving = new(StringComparer.Ordinal);
     private static readonly HashSet<string> Annotations = new(StringComparer.Ordinal)
     {
         "title", "description", "default", "examples", "deprecated", "readOnly", "writeOnly", "$comment"
@@ -57,10 +60,18 @@ internal sealed class SchemaReader(List<SchemaFinding> unsupported)
 
     internal SchemaNode Read(JsonElement element, string path = "", int depth = 0)
     {
+        if (depth == 0)
+        {
+            _root = element;
+            _hasIdentifiers = ContainsIdentifier(element);
+        }
         if (depth > 64 || ++_nodes > 4096) throw new JsonException("Schema exceeds the supported size or depth.");
         if (element.ValueKind == JsonValueKind.True) return new();
         if (element.ValueKind == JsonValueKind.False) return new() { Types = InstanceTypes.None };
         if (element.ValueKind != JsonValueKind.Object) throw Invalid(path, "A schema must be an object or boolean.");
+
+        if (element.TryGetProperty("$ref", out var reference))
+            return ReadReference(element, reference, path, depth);
 
         var node = new SchemaNode();
         HashSet<Scalar>? values = null;
@@ -71,6 +82,9 @@ internal sealed class SchemaReader(List<SchemaFinding> unsupported)
             var value = keyword.Value;
             switch (keyword.Name)
             {
+                case "$defs":
+                    if (value.ValueKind != JsonValueKind.Object) throw Invalid(at, "Expected an object of definitions.");
+                    break;
                 case "$schema":
                     if (value.ValueKind != JsonValueKind.String) throw Invalid(at, "Expected a dialect URI.");
                     if (value.GetString() is not ("https://json-schema.org/draft/2020-12/schema" or "https://json-schema.org/draft/2020-12/schema#"))
@@ -144,6 +158,88 @@ internal sealed class SchemaReader(List<SchemaFinding> unsupported)
         }
         node.Values = values;
         return node;
+    }
+
+    private SchemaNode ReadReference(JsonElement schema, JsonElement reference, string path, int depth)
+    {
+        string at = path + "/$ref";
+        if (reference.ValueKind != JsonValueKind.String) throw Invalid(at, "Expected a reference string.");
+        foreach (var property in schema.EnumerateObject())
+        {
+            if (property.Name is "$ref" or "$defs" || Annotations.Contains(property.Name)) continue;
+            if (property.Name == "$schema")
+            {
+                if (property.Value.ValueKind != JsonValueKind.String ||
+                    property.Value.GetString() is not ("https://json-schema.org/draft/2020-12/schema" or "https://json-schema.org/draft/2020-12/schema#"))
+                    Unknown(path + "/$schema", "Only JSON Schema 2020-12 is supported.");
+                continue;
+            }
+            Unknown(at, "References with validation siblings are not supported.");
+            return new();
+        }
+        string uri = reference.GetString()!;
+        if (_hasIdentifiers || !TryLocalPointer(uri, out var parts))
+        {
+            Unknown(at, "Only local JSON Pointer references without resource identifiers are supported.");
+            return new();
+        }
+        string identity = "#" + string.Concat(parts.Select(p => "/" + Escape(p)));
+        if (!_resolving.Add(identity))
+        {
+            Unknown(at, "Recursive references are not supported.");
+            return new();
+        }
+        try
+        {
+            var target = _root;
+            foreach (string part in parts)
+            {
+                if (target.ValueKind == JsonValueKind.Object && target.TryGetProperty(part, out var child))
+                    target = child;
+                else if (target.ValueKind == JsonValueKind.Array &&
+                    (part == "0" || part.Length > 0 && part[0] != '0' && part.All(char.IsAsciiDigit)) &&
+                    int.TryParse(part, NumberStyles.None, CultureInfo.InvariantCulture, out int index) &&
+                    index >= 0 && index < target.GetArrayLength())
+                    target = target[index];
+                else
+                {
+                    Unknown(at, "Local reference target was not found.");
+                    return new();
+                }
+            }
+            return Read(target, path, depth + 1);
+        }
+        finally { _resolving.Remove(identity); }
+    }
+
+    private static bool TryLocalPointer(string uri, out string[] parts)
+    {
+        parts = [];
+        if (!uri.StartsWith('#')) return false;
+        for (int i = 0; i < uri.Length; i++)
+            if (uri[i] == '%' && (i + 2 >= uri.Length || !Uri.IsHexDigit(uri[i + 1]) || !Uri.IsHexDigit(uri[i + 2])))
+                return false;
+        string fragment;
+        try { fragment = Uri.UnescapeDataString(uri[1..]); }
+        catch (UriFormatException) { return false; }
+        if (fragment.Length == 0) return true;
+        if (fragment[0] != '/') return false;
+        parts = fragment[1..].Split('/');
+        for (int i = 0; i < parts.Length; i++)
+        {
+            for (int j = 0; j < parts[i].Length; j++)
+                if (parts[i][j] == '~' && (++j >= parts[i].Length || parts[i][j] is not ('0' or '1')))
+                    return false;
+            parts[i] = parts[i].Replace("~1", "/").Replace("~0", "~");
+        }
+        return true;
+    }
+
+    private static bool ContainsIdentifier(JsonElement value)
+    {
+        if (value.ValueKind == JsonValueKind.Object)
+            return value.EnumerateObject().Any(p => p.Name == "$id" || ContainsIdentifier(p.Value));
+        return value.ValueKind == JsonValueKind.Array && value.EnumerateArray().Any(ContainsIdentifier);
     }
 
     private InstanceTypes ReadTypes(JsonElement value, string path)

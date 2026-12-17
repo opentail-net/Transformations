@@ -10,7 +10,7 @@ public static class JsonSchemaDiff
 
     /// <summary>
     /// Compares two JSON Schema 2020-12 documents. Unsupported keywords produce an unknown assessment.
-    /// This method does not perform full meta-schema validation or resolve references.
+    /// This method resolves supported local pointers and does not perform full meta-schema validation or fetch references.
     /// </summary>
     public static JsonSchemaDiffResult Compare(string before, string after, JsonSchemaDiffOptions? options = null)
     {

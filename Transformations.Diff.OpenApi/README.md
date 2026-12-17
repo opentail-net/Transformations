@@ -22,12 +22,12 @@ required inputs are reported as potential breaks. New response statuses and
 media types are also flagged for review.
 
 This is a conservative comparison of the supported wire-contract subset.
-References, non-JSON media, response ranges and defaults, security, servers,
+OpenAPI object references, non-JSON media, response ranges and defaults, security, servers,
 parameter serialization settings, response headers, callbacks and other
 unsupported contract fields produce an unknown assessment. Schema keywords
 outside the schema package's supported subset also produce unknown when
 compared. Directional readOnly/writeOnly annotations require separate review.
-References are never resolved or fetched.
+OpenAPI component references remain unsupported. Local pointers within an inline schema are handled by the schema package. No external references are fetched.
 
 Documentation fields can appear in the structural report without affecting
 compatibility. SDK generation, operation IDs, authentication, server behavior
