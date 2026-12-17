@@ -184,6 +184,8 @@ public class Money
 }
 ```
 
+- A constructor whose parameters are all optional still binds mapped members. Only a constructor with zero parameters
+    uses the parameterless path.
 - Each parameter takes the mapped member of the same name, ignoring case (`name` takes `Name`). The mapped members
   include renames from `[MapProperty]` and converters.
 - The constructor taking the most mapped members wins. If none can be satisfied (a required parameter has no mapped

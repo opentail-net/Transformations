@@ -239,17 +239,17 @@ catch (SqlException ex) when (SqlTransientFaultDetector.IsTransient(ex))
 
 | Class | Purpose | Key Methods |
 |-------|---------|-------------|
-| **DbContextResilienceExtensions** | Retry-wrapped SaveChanges | `SaveChangesWithRetryAsync` — exponential backoff, exception filters, CancellationToken |
+| **DbContextResilienceExtensions** | Verified SaveChanges | `SaveChangesWithRetryAsync` — transaction verification and exponential backoff |
 | **ChangeTrackerAuditExtensions** | Structured audit from ChangeTracker | `GetAuditEntries` — captures Added/Modified/Deleted property changes with key values and timestamps |
 | **QueryableCsvExtensions** | IQueryable → CSV export | `ToCsvAsync<T>` — materializes and joins with configurable separator |
 
 ```csharp
-// Resilient save with retry
-int saved = await context.SaveChangesWithRetryAsync();
+// Save once when no durable verification is available
+int saved = await context.SaveChangesAsync();
 
 // Capture audit entries before save
 var audit = context.GetAuditEntries(EntityState.Modified);
-await context.SaveChangesWithRetryAsync();
+await context.SaveChangesAsync();
 foreach (var entry in audit)
     logger.LogInformation("{Entity}.{Prop}: {Old} → {New}",
         entry.EntityType, entry.PropertyName, entry.OriginalValue, entry.CurrentValue);

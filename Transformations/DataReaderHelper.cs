@@ -2715,10 +2715,7 @@ public static class DataReaderHelper
     /// Gets the record value cast as nullable DateTimeOffset.
     /// </summary>
     public static DateTimeOffset? GetNullableDateTimeOffset(this IDataReader reader, string field)
-    {
-        DateTime? dt = reader.GetNullableDateTime(field);
-        return dt.HasValue ? new DateTimeOffset(dt.Value, TimeSpan.Zero) : null;
-    }
+        => TryReadDateTimeOffset(reader, field, out var result) ? result : null;
 
     /// <summary>
     /// Gets the record value cast as integer or 0.
