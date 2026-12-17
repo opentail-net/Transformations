@@ -14,6 +14,8 @@ public static class ResponseHelper
     /// </summary>
     public static async Task RedirectAsync(this HttpResponse response, string url, string? target = "_self", string? windowFeatures = null)
     {
+        ValidateDestination(url);
+
         bool isStandardRedirect = (string.IsNullOrEmpty(target) ||
                                    target.Equals("_self", StringComparison.OrdinalIgnoreCase)) &&
                                    string.IsNullOrEmpty(windowFeatures);
@@ -43,4 +45,30 @@ public static class ResponseHelper
         response.ContentType = "text/html";
         await response.WriteAsync(script);
     }
+
+    private static void ValidateDestination(string url)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(url);
+        // Browsers normalize backslashes and control characters in URLs. Reject them
+        // before checking the scheme, including in relative destinations.
+        if (url != url.Trim() || url.Any(char.IsControl) || url.Contains('\\') || url.StartsWith("//", StringComparison.Ordinal))
+            throw new ArgumentException("The redirect destination is invalid.", nameof(url));
+
+        int colon = url.IndexOf(':');
+        int pathEnd = url.IndexOfAny(new[] { '/', '?', '#' });
+        if (colon >= 0 && (pathEnd < 0 || colon < pathEnd))
+        {
+            if (Uri.TryCreate(url, UriKind.Absolute, out var absolute)
+                && (absolute.Scheme == Uri.UriSchemeHttp || absolute.Scheme == Uri.UriSchemeHttps)
+                && !string.IsNullOrEmpty(absolute.Host) && absolute.IsWellFormedOriginalString())
+                return;
+            throw new ArgumentException("Only HTTP and HTTPS absolute destinations are allowed.", nameof(url));
+        }
+
+        // Root-relative paths are valid even on platforms that interpret them as file URIs.
+        if (url[0] == '/' || url[0] == '?' || url[0] == '#') return;
+        if (!Uri.TryCreate(url, UriKind.Relative, out _))
+            throw new ArgumentException("The redirect destination is invalid.", nameof(url));
+    }
+
 }

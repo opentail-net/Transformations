@@ -26,25 +26,20 @@ public static class DataReaderHelper
     {
         try
         {
-            if (columnNames == null || !columnNames.Any())
-            {
-                return false;
-            }
-
+            if (columnNames == null) return false;
+            bool any = false;
             foreach (string columnName in columnNames)
             {
-                if (!ColumnExists(reader, columnName))
-                {
-                    return false;
-                }
+                any = true;
+                if (!ColumnExists(reader, columnName)) return false;
             }
+            return any;
         }
         catch
         {
             return false;
         }
 
-        return true;
     }
 
     /// <summary>
@@ -168,35 +163,46 @@ public static class DataReaderHelper
     }
 
     /// <summary>
-    /// Gets the record value cast as DateTimeOffset (UTC) or the specified default value.
+    /// Reads a DateTimeOffset, preserving its offset. DateTime values with unspecified
+    /// kind are interpreted as UTC; local and UTC values retain their kind's meaning.
     /// </summary>
-    /// <param name="reader">The data reader.</param>
-    /// <param name="fieldName">The name of the record field.</param>
-    /// <param name="errorFlag">Returns the error flag.</param>
-    /// <returns>The record value</returns>
-    /// <remarks>This method would throw errors if casting fails.</remarks>
     public static DateTimeOffset GetDateTimeOffset(this IDataReader reader, string fieldName, out bool errorFlag)
     {
-        ////var dt = reader.GetDateTime(field);
-        ////return dt != DateTime.MinValue ? new DateTimeOffset(dt, TimeSpan.Zero) : default(DateTimeOffset);
-
-        DateTime result;
-        errorFlag = !reader.TryGetValue(fieldName, default(DateTime), out result);
-        return new DateTimeOffset(result, TimeSpan.Zero);
+        errorFlag = !TryReadDateTimeOffset(reader, fieldName, out var result);
+        return result;
     }
 
     /// <summary>
-    /// Gets the record value cast as DateTimeOffset (UTC) or the specified default value.
+    /// Reads a DateTimeOffset, preserving its offset, or returns the supplied default.
+    /// Unspecified DateTime values are interpreted as UTC.
     /// </summary>
-    /// <param name = "reader">The data reader.</param>
-    /// <param name = "fieldName">The name of the record field.</param>
-    /// <param name = "defaultValue">The default value.</param>
-    /// <returns>The record value</returns>
     public static DateTimeOffset GetDateTimeOffset(this IDataReader reader, string fieldName, DateTimeOffset defaultValue)
+        => TryReadDateTimeOffset(reader, fieldName, out var result) ? result : defaultValue;
+
+    private static bool TryReadDateTimeOffset(IDataReader reader, string fieldName, out DateTimeOffset result)
     {
-        DateTime result;
-        reader.TryGetValue(fieldName, defaultValue.UtcDateTime, out result);
-        return new DateTimeOffset(result, TimeSpan.Zero);
+        result = default;
+        try
+        {
+            object value = reader.GetValue(reader.GetOrdinal(fieldName));
+            switch (value)
+            {
+                case DateTimeOffset offset:
+                    result = offset;
+                    return true;
+                case DateTime date:
+                    result = date.Kind == DateTimeKind.Unspecified
+                        ? new DateTimeOffset(date, TimeSpan.Zero)
+                        : new DateTimeOffset(date);
+                    return true;
+                default:
+                    return false;
+            }
+        }
+        catch
+        {
+            return false;
+        }
     }
 
     /// <summary>
