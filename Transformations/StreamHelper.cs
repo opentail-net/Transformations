@@ -41,8 +41,12 @@ public static class StreamHelper
             throw new InvalidOperationException("Stream does not support reading.");
         }
 
-        var memoryStream = stream.CanSeek && stream.Length <= int.MaxValue
-            ? new MemoryStream((int)stream.Length)
+        // CopyTo starts at the current position. Limit eager allocation for large
+        // or unreliable lengths and allow MemoryStream to grow as bytes arrive.
+        const int maxPreallocation = 1024 * 1024;
+        long remaining = stream.CanSeek ? stream.Length - stream.Position : 0;
+        var memoryStream = remaining > 0 && remaining <= maxPreallocation
+            ? new MemoryStream((int)remaining)
             : new MemoryStream();
 
         stream.CopyTo(memoryStream);

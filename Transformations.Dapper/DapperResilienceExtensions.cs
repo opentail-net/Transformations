@@ -22,6 +22,8 @@ namespace Transformations.Dapper
         /// <summary>
         /// Executes a query with automatic retry on transient SQL faults.
         /// </summary>
+        /// <remarks>Use only for read-only commands. Stored procedures may write data and must
+        /// be safe to repeat before using these helpers. Retry transactions as complete units.</remarks>
         /// <typeparam name="T">The result element type.</typeparam>
         /// <param name="connection">The database connection.</param>
         /// <param name="sql">The SQL query.</param>
@@ -59,6 +61,8 @@ namespace Transformations.Dapper
         /// <summary>
         /// Executes a single-result query with automatic retry on transient SQL faults.
         /// </summary>
+        /// <remarks>Use only for read-only commands. Stored procedures may write data and must
+        /// be safe to repeat before using these helpers. Retry transactions as complete units.</remarks>
         /// <typeparam name="T">The result type.</typeparam>
         /// <param name="connection">The database connection.</param>
         /// <param name="sql">The SQL query.</param>
@@ -142,6 +146,8 @@ namespace Transformations.Dapper
         /// <summary>
         /// Executes a scalar query with automatic retry on transient SQL faults.
         /// </summary>
+        /// <remarks>Use only for read-only commands. Stored procedures may write data and must
+        /// be safe to repeat before using these helpers. Retry transactions as complete units.</remarks>
         /// <typeparam name="T">The scalar result type.</typeparam>
         /// <param name="connection">The database connection.</param>
         /// <param name="sql">The SQL query.</param>

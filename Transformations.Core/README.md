@@ -266,3 +266,12 @@ DateTime values are treated as wall-clock times.
 Collection string joins preserve empty elements and skip nulls.
 
 GetMilliseconds throws on Int32 overflow. Use GetMillisecondsLong for the full range of signed Int32 interval lengths.
+
+
+### Guid strings and URL segments
+
+Use `guid.ConvertTo()` or `nullableGuid.ConvertTo()` to obtain an uppercase string.
+The generic Guid overloads are obsolete and retain their previous behavior.
+`AppendUrlSegment` appends to the path while preserving the base URL's query and fragment. Pass unescaped path components; reserved characters are percent-encoded.
+
+`CopyToMemory` copies from the current stream position and limits eager capacity allocation.

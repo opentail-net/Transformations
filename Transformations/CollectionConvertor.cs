@@ -930,12 +930,7 @@ public static class CollectionConvertor
         {
             if (propertyDescriptorList2.Count > 0)
             {
-                int maxTest = 10;
-
-                if (dataTable.Rows.Count - 1 < maxTest)
-                {
-                    maxTest = dataTable.Rows.Count - 1;
-                }
+                int maxTest = Math.Min(10, dataTable.Rows.Count);
 
                 for (int rowi = 0; rowi < maxTest; rowi++)
                 {
@@ -944,6 +939,8 @@ public static class CollectionConvertor
                     foreach (PropertyDescriptor prop in propertyDescriptorList2)
                     {
                         object value = row[prop.Name];
+                        // Null database values are skipped during mapping and cannot prove a conversion failure.
+                        if (value == DBNull.Value) continue;
 
                         T obj = new T();
 

@@ -30,6 +30,12 @@ public static class BasicTypeConverter
     #region Methods
 
 
+    /// <summary>Converts a Guid to its uppercase string representation.</summary>
+    public static string ConvertTo(this Guid value) => value.ToString().ToUpperInvariant();
+
+    /// <summary>Converts a nullable Guid to its uppercase string representation.</summary>
+    public static string? ConvertTo(this Guid? value) => value?.ToString().ToUpperInvariant();
+
     /// <summary>
     /// Converts an object to the specified type.
     /// </summary>
@@ -40,6 +46,7 @@ public static class BasicTypeConverter
     /// The unique identifier type can only be cast to string.
     /// This function ONLY exists to allow the same format as other functions.
     /// </remarks>
+    [Obsolete("Use ConvertTo() without a type argument.")]
     public static string? ConvertTo<T>(this Guid? value)
         where T : struct, IComparable<T>
     {
@@ -64,6 +71,7 @@ public static class BasicTypeConverter
     /// The unique identifier type can only be cast to string.
     /// This function ONLY exists to allow the same format as other functions.
     /// </remarks>
+    [Obsolete("Use ConvertTo() without a type argument.")]
     public static string ConvertTo<T>(this Guid value)
         where T : struct, IComparable<T>
     {
