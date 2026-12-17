@@ -498,11 +498,11 @@ Copyright © 2026 [opentail.net](https://opentail.net)
 Deterministic helpers for research/data work; not MCP tools and no attention-tax surface:
 
 - `ProvenanceManifest.Create/CreateText` — content SHA-256, source, retrieved UTC, known-from,
-  definition version, row count, schema hash and manifest hash. Unknown stays null/`unknown`, never zero.
+  definition version, row count, schema hash and manifest hash. Unknown stays null, never zero.
 - `DenominatorCounter.Count` — entrants × horizons × splits from declared names; undeclared
   sensitivities are flagged as uncounted rather than hidden.
 - `PointInTimeGuard.Evaluate` — known-from from announcement/filing evidence, filing lag,
-  period-end is never knowledge, future/restatement-vintage refusal.
+  period-end is never knowledge, and restatements require a known vintage.
 
 ```csharp
 var manifest = ProvenanceManifest.CreateText(csv, source: "fixture", rowCount: null,
@@ -512,7 +512,9 @@ var guard = PointInTimeGuard.Evaluate(decisionDate,
     new PointInTimeFact(PeriodEnd: periodEnd, FiledOn: filedOn));
 ```
 
+New manifests use fingerprint version 2. Recompute fingerprints from source data before comparing with version 1; content SHA-256 is unchanged.
+
 Packet quote verification lives in MiCroPup Contracts (`PacketQuoteVerifier`), because packets are
 an OpenTail colleague/Stingray concern rather than a general Transformations concern.
 
-Note: `Transformations.Tests` includes a net11 target, so SDK 10 cannot run that test project directly; helper tests are harness-verified locally until SDK 11/CI runs them.
+The test project currently targets .NET 8, 9 and 10. .NET 11 is paused until the CI SDK matrix is re-enabled.

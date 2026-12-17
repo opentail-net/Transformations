@@ -99,7 +99,7 @@ string cleanHtml = dirtyHtml.SanitizeHtml(HtmlSanitizationPolicy.PermitInlineFor
 - **Batching:** `BatchTransformations` uses highly optimized `Span<T>` APIs to mutate arrays completely in place without creating intermediate lists.
 
 ## 📦 Dependencies
-* **.NET 8.0, 9.0, 10.0, 11.0** 
+* **.NET 8.0, 9.0, 10.0**
 * *(Zero external NuGet dependencies)*
 
 ---
