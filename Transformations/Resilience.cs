@@ -338,7 +338,7 @@ namespace Transformations
                 {
                     return operation();
                 }
-                catch (Exception ex)
+                catch (Exception ex) when (ex is not OperationCanceledException)
                 {
                     if (Matches(ex, failFast))
                     {

@@ -388,7 +388,7 @@ namespace Transformations
                             countedChars++;
                         }
                     }
-                    else if (ch == '&')
+                    else if (ch == '&' && IsCharacterReference(inputText, i))
                     {
                         inEntity = true;
                         entityStartOutputLength = output.Length;
@@ -499,6 +499,38 @@ namespace Transformations
             return result.ToString();
         }
 
+        // Recognize complete references only. An ordinary ampersand must count as text.
+        private static bool IsCharacterReference(string text, int start)
+        {
+            int pos = start + 1;
+            if (pos >= text.Length) return false;
+
+            if (text[pos] == '#')
+            {
+                pos++;
+                bool hex = pos < text.Length && (text[pos] == 'x' || text[pos] == 'X');
+                if (hex) pos++;
+                int digits = pos;
+                while (pos < text.Length && pos - start <= 32 &&
+                    (hex ? char.IsAsciiHexDigit(text[pos]) : char.IsAsciiDigit(text[pos])))
+                {
+                    pos++;
+                }
+
+                return pos > digits && pos < text.Length && text[pos] == ';';
+            }
+
+            if (!char.IsAsciiLetter(text[pos])) return false;
+            pos++;
+            while (pos < text.Length && pos - start <= 32 && char.IsAsciiLetterOrDigit(text[pos]))
+            {
+                pos++;
+            }
+
+            if (pos >= text.Length || text[pos] != ';') return false;
+            var reference = text.Substring(start, pos - start + 1);
+            return System.Net.WebUtility.HtmlDecode(reference) != reference;
+        }
         /// <summary>
         /// Strips the html code.
         /// </summary>

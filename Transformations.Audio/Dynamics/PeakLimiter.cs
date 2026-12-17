@@ -56,7 +56,7 @@ public static class PeakLimiter
 
         var frames = samples.Length / options.Channels;
         var framePeaks = MeasureFramePeaks(samples, frames, options.Channels);
-        var lookAheadFrames = Math.Max(0, (int)Math.Ceiling(options.SampleRate * options.LookAheadMilliseconds / 1000));
+        var lookAheadFrames = (int)Math.Min(frames - 1, Math.Ceiling(options.SampleRate * options.LookAheadMilliseconds / 1000));
         var threshold = AudioLevels.DbToLinear(options.ThresholdDbFs);
         var targetGains = ComputeTargetGains(framePeaks, lookAheadFrames, threshold);
         var gains = SmoothRelease(targetGains, options.SampleRate, options.ReleaseMilliseconds);
@@ -121,7 +121,7 @@ public static class PeakLimiter
 
         for (var frame = 0; frame < framePeaks.Length; frame++)
         {
-            var addUntil = Math.Min(framePeaks.Length - 1, frame + lookAheadFrames);
+            var addUntil = frame + Math.Min(lookAheadFrames, framePeaks.Length - 1 - frame);
             while (nextToAdd <= addUntil)
             {
                 while (head < tail && framePeaks[deque[tail - 1]] <= framePeaks[nextToAdd])
