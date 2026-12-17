@@ -37,13 +37,22 @@ namespace Transformations
             var dict = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             if (string.IsNullOrWhiteSpace(sourceUrl)) return dict;
 
-            // 1. Fix Case: IndexOf (Capital 'I')
-            // 2. Fix Logic: Start at Index + 1 to skip the '?' itself
-            int queryStartIndex = sourceUrl.IndexOf('?');
-
-            string query = queryStartIndex != -1
-                ? sourceUrl.Substring(queryStartIndex) // QueryHelpers.ParseQuery actually handles the '?' fine, but Substring needs the right casing.
-                : sourceUrl;
+            // A fragment never belongs to the query, even if it contains a '?'.
+            int fragment = sourceUrl.IndexOf('#');
+            string source = fragment >= 0 ? sourceUrl[..fragment] : sourceUrl;
+            int queryStart = source.IndexOf('?');
+            int equals = source.IndexOf('=');
+            int ampersand = source.IndexOf('&');
+            int slash = source.IndexOf('/');
+            bool rawQuery = (equals >= 0 || ampersand >= 0)
+                && (slash < 0 || (equals >= 0 && equals < slash) || (ampersand >= 0 && ampersand < slash));
+            string query;
+            if (queryStart >= 0 && !(rawQuery && ((equals >= 0 && equals < queryStart) || (ampersand >= 0 && ampersand < queryStart))))
+                query = source[queryStart..];
+            else if (!rawQuery && (slash >= 0 || Uri.TryCreate(source, UriKind.Absolute, out _)))
+                return dict;
+            else
+                query = source;
 
             // Microsoft.AspNetCore.WebUtilities.QueryHelpers
             var parsed = Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(query);

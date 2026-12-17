@@ -53,7 +53,9 @@
             {
                 using (var xmlTextWriter = new XmlTextWriter(memoryStream, new UTF8Encoding()))
                 {
+                    xmlTextWriter.Formatting = shouldPrettyPrint ? Formatting.Indented : Formatting.None;
                     xs.Serialize(xmlTextWriter, input);
+                    xmlTextWriter.Flush();
                     return Encoding.UTF8.GetString(memoryStream.ToArray());
                 }
             }

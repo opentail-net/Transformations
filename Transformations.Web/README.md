@@ -62,10 +62,11 @@ SessionHelper.Clear(httpContext);
 
 ```csharp
 // Typed read with fallback
-int page = QueryStringHelper.TryGetQuery<int>(httpContext, "page", defaultValue: 1);
+QueryStringHelper.TryGetQuery<int>(httpContext, "page", out var parsedPage);
+int page = parsedPage ?? 1;
 
 // Presence check
-bool hasFilter = QueryStringHelper.HasValue(httpContext.Request.Query, "filter");
+bool hasFilter = QueryStringHelper.HasValue(httpContext, "filter");
 
 // Get all as dictionary
 var all = QueryStringHelper.GetAllQueryStrings(httpContext);
@@ -88,14 +89,19 @@ the scheme. To force the flag either way, set `Cookie:Secure` to `true` or `fals
 ### HTTP Response Shortcuts
 
 ```csharp
-WebHelper.Redirect(httpContext, "/dashboard");
-WebHelper.SetFileNotFound(httpContext);
-WebHelper.SetInternalServerError(httpContext);
-WebHelper.SetStatus(httpContext, 429);
+WebHelper.Redirect(httpContext.Response, "/dashboard");
+WebHelper.SetFileNotFound(httpContext.Response);
+WebHelper.SetInternalServerError(httpContext.Response);
+WebHelper.SetStatus(httpContext.Response, 429);
 
 // Async redirect with optional window target
-await ResponseHelper.RedirectAsync(httpContext, "/login", target: "_top");
+await ResponseHelper.RedirectAsync(httpContext.Response, "/login", target: "_top");
 ```
+
+Redirect destinations must be relative or absolute HTTP/HTTPS URLs. Applications accepting
+untrusted destinations should additionally restrict them to local or explicitly trusted hosts.
+Browsers may block script-opened windows. Prefer a user-activated link with
+`target="_blank" rel="noopener"` when opening a new tab.
 
 ### MVC SelectList Helpers
 
