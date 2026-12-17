@@ -117,3 +117,27 @@ reported record changes. Check `IsComplete` before using the result.
 The limits do not bound the size of individual values. The caller owns the
 tables and must keep them unchanged during comparison. The API performs no
 database access or writes.
+
+## Reversible JSON patches
+
+~~~csharp
+using Transformations.Diff;
+
+var pair = JsonPatch.Create(oldJson, newJson);
+string updated = JsonPatch.Apply(oldJson, pair.Forward);
+string restored = JsonPatch.Apply(updated, pair.Reverse);
+string rfc6902 = pair.Forward.ToJson();
+~~~
+
+Creation generates ordered add, remove and replace operations and an inverse
+patch for the exact resulting snapshot. The parser also accepts test operations.
+Move and copy operations are rejected. Root replacement is supported. Removing
+the root is rejected because the result would have no JSON document.
+
+Patches contain values, including removed values in the reverse patch. Treat
+them as sensitive. Apply to the expected snapshot and use test operations or
+an external revision check to guard against stale data. Application operates on
+a private copy and fails without changing the input. Creation throws rather
+than returning an incomplete patch when the operation limit is reached.
+
+Creation inputs are limited to 1,000,000 characters and 128 nesting levels. Applied documents are limited to 8,000,000 characters and parsed patches to 16,000,000. The default creation limit is 1,000 operations, with a maximum of 10,000. Pointers are limited to 4,096 characters and 1,000,000 characters in total for generated patches.
