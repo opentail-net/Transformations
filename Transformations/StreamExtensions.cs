@@ -75,7 +75,7 @@ namespace Transformations
 
             byte[] buffer = new byte[bufferSize];
             long totalRead = 0;
-            long totalLength = source.CanSeek ? source.Length : -1;
+            long totalLength = source.CanSeek ? Math.Max(0, source.Length - source.Position) : -1;
 
             onProgress(0);
 

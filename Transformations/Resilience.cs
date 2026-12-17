@@ -320,7 +320,7 @@ namespace Transformations
                 throw new ArgumentOutOfRangeException(nameof(initialDelay));
             }
 
-            if (jitterFactor < 0d || jitterFactor > 1d)
+            if (!double.IsFinite(jitterFactor) || jitterFactor < 0d || jitterFactor > 1d)
             {
                 throw new ArgumentOutOfRangeException(nameof(jitterFactor), "Jitter factor must be between 0 and 1.");
             }
@@ -694,7 +694,7 @@ namespace Transformations
                 throw new ArgumentOutOfRangeException(nameof(initialDelay));
             }
 
-            if (jitterFactor < 0d || jitterFactor > 1d)
+            if (!double.IsFinite(jitterFactor) || jitterFactor < 0d || jitterFactor > 1d)
             {
                 throw new ArgumentOutOfRangeException(nameof(jitterFactor), "Jitter factor must be between 0 and 1.");
             }

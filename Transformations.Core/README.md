@@ -3,7 +3,7 @@
 The dependency-free foundation of the Transformations ecosystem — safe type conversion, string manipulation, date arithmetic, collections, file utilities, batching, resilience, and diagnostics.
 
 [![NuGet](https://img.shields.io/nuget/v/Transformations.Core.svg)](https://nuget.org/packages/Transformations.Core)
-[![.NET 8 | 9 | 10 | 11](https://img.shields.io/badge/.NET-8%20%7C%209%20%7C%2010%20%7C%2011-blue)]()
+[![.NET 8 | 9 | 10](https://img.shields.io/badge/.NET-8%20%7C%209%20%7C%2010-blue)]()
 
 ## 📖 Overview
 
@@ -11,7 +11,7 @@ The dependency-free foundation of the Transformations ecosystem — safe type co
 
 ## 🚀 Why Transformations.Core?
 
-When building modern .NET services you inevitably need safe type conversion with fallbacks, resilient retry logic, fast collection handling, and readable time formatting — without pulling in ASP.NET Core or an ORM. `Transformations.Core` covers all of this in a single zero-dependency package targeting .NET 8, 9, 10, and 11. Hot-path operations use `Span<T>` and modern BCL APIs for a near-zero allocation profile.
+When building modern .NET services you inevitably need safe type conversion with fallbacks, resilient retry logic, fast collection handling, and readable time formatting — without pulling in ASP.NET Core or an ORM. `Transformations.Core` covers all of this in a single zero-dependency package targeting .NET 8, 9, and 10. Hot-path operations use `Span<T>` and modern BCL APIs for a near-zero allocation profile.
 
 ## 📦 Install
 
@@ -116,13 +116,19 @@ var result = await Resilience.RetryAsync(
     retryCount: 5,
     initialDelay: TimeSpan.FromMilliseconds(200),
     jitterFactor: 0.25,
-    onRetryAsync: async (ex, attempt, delay) =>
-        logger.LogWarning("Retry {Attempt} in {Delay}ms", attempt, delay.TotalMilliseconds));
+    retryOnExceptions: null,
+    failFastExceptions: null,
+    onRetryAsync: context =>
+    {
+        Console.WriteLine($"Retry {context.AttemptNumber} in {context.DelayBeforeNextAttempt.TotalMilliseconds}ms");
+        return Task.CompletedTask;
+    });
 
 // Filter by exception type — fail-fast on unrecoverable errors
-var result = Resilience.Retry(
-    () => ParseData(),
+var parsed = await Resilience.RetryAsync(
+    () => ParseDataAsync(),
     retryCount: 3,
+    initialDelay: TimeSpan.FromMilliseconds(200),
     shouldRetry: ex => ex is TimeoutException);
 ```
 
@@ -215,11 +221,11 @@ stream.CopyToWithProgress(dest, progress => Console.Write($"\r{progress}%"));
 Deterministic helpers for research/data work; not MCP tools and no attention-tax surface:
 
 - `ProvenanceManifest.Create/CreateText` — content SHA-256, source, retrieved UTC, known-from,
-  definition version, row count, schema hash and manifest hash. Unknown stays null/`unknown`, never zero.
+  definition version, row count, schema hash and manifest hash. Unknown stays null, never zero.
 - `DenominatorCounter.Count` — entrants × horizons × splits from declared names; undeclared
   sensitivities are flagged as uncounted rather than hidden.
 - `PointInTimeGuard.Evaluate` — known-from from announcement/filing evidence, filing lag,
-  period-end is never knowledge, future/restatement-vintage refusal.
+  period-end is never knowledge, and restatements require a known vintage.
 
 ```csharp
 var manifest = ProvenanceManifest.CreateText(csv, source: "fixture", rowCount: null,
@@ -229,7 +235,9 @@ var guard = PointInTimeGuard.Evaluate(decisionDate,
     new PointInTimeFact(PeriodEnd: periodEnd, FiledOn: filedOn));
 ```
 
+New manifests use fingerprint version 2 with length-prefixed UTF-8 fields and explicit nulls. Older manifests default to version 1. Recompute fingerprints from source data before comparing across versions; the content SHA-256 is unchanged.
+
 Packet quote verification lives in MiCroPup Contracts (`PacketQuoteVerifier`), because packets are
 an OpenTail colleague/Stingray concern rather than a general Transformations concern.
 
-Note: `Transformations.Tests` includes a net11 target, so SDK 10 cannot run that test project directly; helper tests are harness-verified locally until SDK 11/CI runs them.
+The test project currently targets .NET 8, 9 and 10. .NET 11 is paused until the CI SDK matrix is re-enabled.
