@@ -85,7 +85,9 @@ namespace Transformations.Tests
             Assert.That(nullBoolParam.Value, Is.EqualTo(DBNull.Value));
             Assert.That(byteParam.Value, Is.EqualTo((byte)7));
             Assert.That(sbyteParam.Value, Is.EqualTo((short)-2));
-            Assert.That(charParam.Value, Is.EqualTo('Z'));
+            Assert.That(charParam.Value, Is.EqualTo("Z"));
+            Assert.That(charParam.SqlDbType, Is.EqualTo(SqlDbType.NChar));
+            Assert.That(charParam.Size, Is.EqualTo(1));
             Assert.That(dtParam.ParameterName, Is.EqualTo("@dt"));
             Assert.That(dtoParam.ParameterName, Is.EqualTo("@dto"));
             Assert.That(xdocParam.Value.ToString(), Does.Contain("root"));
