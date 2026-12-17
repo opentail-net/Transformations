@@ -44,3 +44,5 @@ Assert-Condition (-not $r.ok) 'Invalid JSON was accepted.'
 $r = Invoke-DiffRequest @{ operation = 'unknown' } 2
 Assert-Condition (-not $r.ok) 'Unknown operation was accepted.'
 Write-Output 'Diff tool smoke tests passed.'
+
+exit 0
