@@ -377,7 +377,7 @@
             DateTime valueInput = new DateTime(2008, 2, 29);
             DateTime valueInput2 = new DateTime(2009, 2, 28);
 
-            long expected = 0;
+            long expected = 1;
             long actual = valueInput.DateDiff(DateHelper.DateInterval.Year, valueInput2);
 
             Assert.That(actual, Is.EqualTo(expected));

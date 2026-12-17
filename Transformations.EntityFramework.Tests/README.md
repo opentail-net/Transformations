@@ -13,7 +13,7 @@ NUnit test suite for `Transformations.EntityFramework` — resilient saves, audi
 ## 💡 Coverage
 
 - `GetAuditEntries` — captures `Added`, `Modified`, and `Deleted` entity states correctly; `PropertyName`, `OriginalValue`, `CurrentValue`, and `KeyValues` are populated; state filter overload includes only matching states
-- `SaveChangesWithRetryAsync` — retries the configured number of times; non-retryable exceptions propagate immediately; `CancellationToken` is honoured
+- `SaveChangesWithRetryAsync` — verifies ambiguous commits before retrying; unverified saves run once; existing transactions remain caller-managed
 - `ToCsvAsync` — materializes the query and joins values with the default comma separator; custom separator overload produces correct output; empty result returns an empty string
 
 *Part of the Transformations ecosystem.*

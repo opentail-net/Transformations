@@ -71,7 +71,7 @@ namespace Transformations.Mapping.Generator
             var optionalOnly = accessible.Where(c => c.Parameters.All(p => p.IsOptional || p.IsParams)).ToList();
             var settable = new HashSet<string>(MappingGenerator.GetSettableProperties(compilation, type).Select(p => p.Name), StringComparer.Ordinal);
 
-            IMethodSymbol? parameterless = optionalOnly.FirstOrDefault(c => c.Parameters.Length == 0) ?? (optionalOnly.Count == 1 ? optionalOnly[0] : null);
+            IMethodSymbol? parameterless = optionalOnly.FirstOrDefault(c => c.Parameters.Length == 0);
 
             // A struct always has a default constructor (Roslyn even lists an implicit one), but it can only be used when no
             // read-only member needs a constructor argument; a class with a parameterless constructor always uses it.

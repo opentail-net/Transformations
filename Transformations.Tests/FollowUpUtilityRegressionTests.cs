@@ -75,13 +75,13 @@ public class FollowUpUtilityRegressionTests
     }
 
     [Test]
-    public void DateDiff_CompletedCalendarIntervalsRequireDayOfMonth()
+    public void DateDiff_CompletedCalendarIntervalsClampToMonthEnd()
     {
         var january = new DateTime(2023, 1, 31);
         var february = new DateTime(2023, 2, 28);
-        Assert.That(january.DateDiff(DateHelper.DateInterval.Month, february), Is.Zero);
-        Assert.That(february.DateDiff(DateHelper.DateInterval.Month, january), Is.Zero);
-        Assert.That(new DateTime(2024, 2, 29).DateDiff(DateHelper.DateInterval.Year, new DateTime(2025, 2, 28)), Is.Zero);
+        Assert.That(january.DateDiff(DateHelper.DateInterval.Month, february), Is.EqualTo(1));
+        Assert.That(february.DateDiff(DateHelper.DateInterval.Month, january), Is.EqualTo(-1));
+        Assert.That(new DateTime(2024, 2, 29).DateDiff(DateHelper.DateInterval.Year, new DateTime(2025, 2, 28)), Is.EqualTo(1));
         Assert.That(new DateTime(2024, 3, 31).DateDiff(DateHelper.DateInterval.Quarter, new DateTime(2024, 4, 1), false), Is.EqualTo(1));
         Assert.That(new DateTime(2024, 3, 31).DateDiff(DateHelper.DateInterval.Quarter, new DateTime(2024, 4, 1)), Is.Zero);
         Assert.Throws<ArgumentOutOfRangeException>(() => january.DateDiff((DateHelper.DateInterval)999, february));

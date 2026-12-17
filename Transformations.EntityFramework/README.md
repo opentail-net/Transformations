@@ -25,29 +25,22 @@ EF Core is powerful, but two things require disproportionate effort: handling tr
 
 ### Resilient SaveChanges
 
-Wraps `SaveChangesAsync` with exponential backoff. By default it retries only transient SQL Server faults, such as deadlocks,
-timeouts and Azure throttling, as classified by `Transformations.Sql`. A constraint violation or a concurrency conflict is
-thrown on the first attempt.
+Verified saves use an explicit transaction and retry transient SQL faults. If commit confirmation
+is lost, the callback checks durable state before the operation can be retried. Use a stable,
+unique operation identifier and a separate context for verification.
 
 ```csharp
-// 4 retries, 250ms initial delay (doubles each attempt)
 int rowsAffected = await context.SaveChangesWithRetryAsync(
-    retryCount: 4,
-    initialDelay: TimeSpan.FromMilliseconds(250));
-
-// With cancellation token
-await context.SaveChangesWithRetryAsync(cancellationToken: ct);
-
-// Opt in to retrying the exception types you name, such as SQLite's busy error. Other exceptions are thrown immediately.
-await context.SaveChangesWithRetryAsync(
+    verifySucceeded: ct => verificationContext.Orders.AsNoTracking()
+        .AnyAsync(order => order.OperationId == operationId, ct),
     retryCount: 4,
     initialDelay: TimeSpan.FromMilliseconds(250),
-    retryOnExceptions: new[] { typeof(SqliteException) },
-    failFastExceptions: null);
+    cancellationToken: cancellationToken);
 ```
 
-SQLite and other providers have no transient codes in the default. A busy database is not retried unless you opt in as above.
-
+The callback must establish that the entire operation committed. An existing transaction must
+be managed by its caller. The obsolete overloads without verification save once and never
+retry, even when retry settings are supplied. A failed save can have an unknown outcome.
 ### ChangeTracker Audit Extraction
 
 Captures structured `AuditEntry` records from EF Core's `ChangeTracker` **before** calling `SaveChanges`. After save, entity states are reset — so capture first.
@@ -59,7 +52,7 @@ var audit = context.GetAuditEntries();
 // Or filter to a specific state
 var modified = context.GetAuditEntries(EntityState.Modified);
 
-await context.SaveChangesWithRetryAsync();
+await context.SaveChangesAsync();
 
 foreach (var entry in modified)
 {
@@ -111,7 +104,7 @@ The old `ToCsvAsync(separator)` overload is obsolete. It forwards to `ToJoinedSt
 
 | Class | Purpose | Key Members |
 |-------|---------|-------------|
-| `DbContextResilienceExtensions` | Resilient saves | `SaveChangesWithRetryAsync(retryCount, initialDelay, ct)` (transient faults only), `SaveChangesWithRetryAsync(retryCount, initialDelay, retryOnExceptions, failFastExceptions, ct)` |
+| `DbContextResilienceExtensions` | Resilient saves | `SaveChangesWithRetryAsync(verifySucceeded, retryCount, initialDelay, ct)` |
 | `ChangeTrackerAuditExtensions` | Audit capture | `GetAuditEntries()`, `GetAuditEntries(EntityState)` |
 | `QueryableCsvExtensions` | CSV export | `ToCsvAsync<T>(ct)` (RFC 4180, objects only), `ToJoinedStringAsync<T>(ct)`, `ToJoinedStringAsync<T>(separator, ct)` |
 | `AuditEntry` | Audit record | `EntityType`, `State`, `PropertyName`, `OriginalValue`, `CurrentValue`, `KeyValues`, `TimestampUtc` |

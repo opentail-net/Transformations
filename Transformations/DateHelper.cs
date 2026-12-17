@@ -205,21 +205,7 @@ using System.Globalization;
         /// <param name="value">The value.</param>
         /// <returns>The result.</returns>
         public static DateTime AddDaysSafely(this DateTime date, double value)
-        {
-            // 864000000000 ticks is one day
-            if (date.Ticks + (value * 864000000000) < DateTime.MinValue.Ticks)
-            {
-                return DateTime.MinValue;
-            }
-
-            // 864000000000 ticks is one day
-            if (date.Ticks + (value * 864000000000) > DateTime.MaxValue.Ticks)
-            {
-                return DateTime.MaxValue;
-            }
-
-            return date.AddDays(value);
-        }
+            => AddSafely(date, value, static (d, v) => d.AddDays(v));
 
         /// <summary>
         /// Adds the hours safely.
@@ -228,21 +214,7 @@ using System.Globalization;
         /// <param name="value">The value.</param>
         /// <returns>The result.</returns>
         public static DateTime AddHoursSafely(this DateTime date, double value)
-        {
-            // 36000000000 ticks is one hour
-            if (date.Ticks + (value * 36000000000) < DateTime.MinValue.Ticks)
-            {
-                return DateTime.MinValue;
-            }
-
-            // 36000000000 ticks is one hour
-            if (date.Ticks + (value * 36000000000) > DateTime.MaxValue.Ticks)
-            {
-                return DateTime.MaxValue;
-            }
-
-            return date.AddHours(value);
-        }
+            => AddSafely(date, value, static (d, v) => d.AddHours(v));
 
         /// <summary>
         /// Adds the milliseconds safely.
@@ -251,21 +223,7 @@ using System.Globalization;
         /// <param name="value">The value.</param>
         /// <returns>The result.</returns>
         public static DateTime AddMillisecondsSafely(this DateTime date, double value)
-        {
-            // 10000 ticks is one millisecond
-            if (date.Ticks + (value * 10000) < DateTime.MinValue.Ticks)
-            {
-                return DateTime.MinValue;
-            }
-
-            // 10000 ticks is one millisecond
-            if (date.Ticks + (value * 10000) > DateTime.MaxValue.Ticks)
-            {
-                return DateTime.MaxValue;
-            }
-
-            return date.AddMilliseconds(value);
-        }
+            => AddSafely(date, value, static (d, v) => d.AddMilliseconds(v));
 
         /// <summary>
         /// Adds the minutes safely.
@@ -274,21 +232,7 @@ using System.Globalization;
         /// <param name="value">The value.</param>
         /// <returns>The result.</returns>
         public static DateTime AddMinutesSafely(this DateTime date, double value)
-        {
-            // 600000000 ticks is one minute
-            if (date.Ticks + (value * 600000000) < DateTime.MinValue.Ticks)
-            {
-                return DateTime.MinValue;
-            }
-
-            // 600000000 ticks is one hour
-            if (date.Ticks + (value * 600000000) > DateTime.MaxValue.Ticks)
-            {
-                return DateTime.MaxValue;
-            }
-
-            return date.AddMinutes(value);
-        }
+            => AddSafely(date, value, static (d, v) => d.AddMinutes(v));
 
         /// <summary>
         /// Adds the months safely.
@@ -316,21 +260,7 @@ using System.Globalization;
         /// <param name="value">The value.</param>
         /// <returns>The result.</returns>
         public static DateTime AddSecondsSafely(this DateTime date, double value)
-        {
-            // 10000000 ticks is one second
-            if (date.Ticks + (value * 10000000) < DateTime.MinValue.Ticks)
-            {
-                return DateTime.MinValue;
-            }
-
-            // 10000000 ticks is one second
-            if (date.Ticks + (value * 10000000) > DateTime.MaxValue.Ticks)
-            {
-                return DateTime.MaxValue;
-            }
-
-            return date.AddSeconds(value);
-        }
+            => AddSafely(date, value, static (d, v) => d.AddSeconds(v));
 
         /// <summary>
         /// Adds the years safely.
@@ -455,7 +385,7 @@ using System.Globalization;
                 long months = (endDate.Year - startDate.Year) * 12L + endDate.Month - startDate.Month;
                 if (elapsed)
                 {
-                    // Require the original day of month and time to have been reached.
+                    // AddMonths clamps to the last day of shorter months.
                     if (endDate < startDate)
                         return -CompletedMonths(endDate, startDate) / CalendarMonthsPerInterval(dateInterval);
                     months = CompletedMonths(startDate, endDate);
@@ -493,10 +423,23 @@ using System.Globalization;
             return endDate.Ticks / unit - startDate.Ticks / unit;
         }
 
+        private static DateTime AddSafely(DateTime date, double value, Func<DateTime, double, DateTime> add)
+        {
+            if (double.IsNaN(value)) throw new ArgumentOutOfRangeException(nameof(value));
+            try
+            {
+                return add(date, value);
+            }
+            catch (ArgumentOutOfRangeException)
+            {
+                return value < 0 ? DateTime.MinValue : DateTime.MaxValue;
+            }
+        }
+
         private static long CompletedMonths(DateTime start, DateTime end)
         {
             int months = (end.Year - start.Year) * 12 + end.Month - start.Month;
-            if (start.AddMonths(months) > end || end.Day < start.Day) months--;
+            if (start.AddMonths(months) > end) months--;
             return months;
         }
 
