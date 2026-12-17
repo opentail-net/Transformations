@@ -35,6 +35,7 @@ Pick what you need:
 | **`Transformations.Diff`** | Structured JSON change reporting | None |
 | **`Transformations.Diff.Schema`** | [JSON Schema comparison](Transformations.Diff.Schema/README.md) and directional compatibility assessment | Diff |
 | **`Transformations.Diff.OpenApi`** | [OpenAPI 3.1 contract comparison](Transformations.Diff.OpenApi/README.md) | Schema |
+| **`Transformations.Diff.SqlSchema`** | [SQL schema snapshot comparison](Transformations.Diff.SqlSchema/README.md) | None |
 | **`Transformations.Sql`** | SQL Server transient fault classification, shared by the data packages | SqlClient |
 | **`Transformations.Audio`** | Audio helpers: resampling, downmixing, level analysis, peak limiting | NAudio |
 
