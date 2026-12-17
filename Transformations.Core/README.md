@@ -241,3 +241,14 @@ Packet quote verification lives in MiCroPup Contracts (`PacketQuoteVerifier`), b
 an OpenTail colleague/Stingray concern rather than a general Transformations concern.
 
 The test project currently targets .NET 8, 9 and 10. .NET 11 is paused until the CI SDK matrix is re-enabled.
+
+### Utility safety changes
+
+Directory copies resolve the source and destination before checking for overlapping paths.
+Links within the copied tree are rejected. Overlapping file patterns return each path once.
+Bulk copy, move and delete failures throw an `AggregateException` containing every failure.
+Synchronous retries propagate cancellation immediately.
+
+Integer conversions return the configured default on overflow. Month helpers reject invalid
+weekdays. Semantic truncation counts recognized HTML references as one character and treats
+unrecognized ampersands as text.

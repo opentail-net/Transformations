@@ -76,3 +76,5 @@ When any model is set to Max effort, that is a capacity limit, not a target to s
 - **Straightforward tasks and tests:** take the simple, direct route. A plain command or a short edit is the right tool when it does the job.
 - **Repetitive or bulk work:** where scripting cuts token use (many similar files, repeated checks, long output to condense), spot that first and script it.
 - **Difficult tasks:** give them the care and attention they deserve, and verify the result (run it, read the output, check the edge cases) before reporting it.
+
+Utility safety behavior is documented in Transformations.Core/README.md. Directory copies reject links within the tree and overlapping destinations. Bulk file failures retain all exceptions. Integer overflow returns the configured default.

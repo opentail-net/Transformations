@@ -116,14 +116,7 @@ public static class FileInfoHelper
 
         if (exceptions != null && exceptions.Count > 0)
         {
-            if (exceptions.Count == 1)
-            {
-                throw new Exception("Errors while copying files. See InnerException for details.", exceptions[0]);
-            }
-            else
-            {
-                throw new Exception($"{exceptions.Count} errors while copying files. See InnerExceptions for Example details.", exceptions[0]);
-            }
+            throw new AggregateException("Errors while copying files.", exceptions);
         }
 
         return copiedfiles.ToArray();
@@ -153,7 +146,7 @@ public static class FileInfoHelper
     /// <param name="files">The files.</param>
     /// <param name="exceptionOption">The exception option.</param>
     /// <exception cref="Exception">
-    /// Errors deleting files. See InnerException for details.
+    /// Errors deleting files. See InnerExceptions for details.
     /// or
     /// or
     /// Error deleting files
@@ -189,14 +182,7 @@ public static class FileInfoHelper
 
             if (exceptions.Any())
             {
-                if (exceptions.Count == 1)
-                {
-                    throw new Exception("Errors deleting files. See InnerException for details.", exceptions[0]);
-                }
-                else
-                {
-                    throw new Exception($"{exceptions.Count} errors deleting files. See InnerExceptions for Example details.", exceptions[0]);
-                }
+                throw new AggregateException("Errors deleting files.", exceptions);
             }
         }
         else
@@ -245,7 +231,7 @@ public static class FileInfoHelper
     /// The moved files
     /// </returns>
     /// <exception cref="Exception">
-    /// Error moving files. See InnerException for details.
+    /// Error moving files. See InnerExceptions for details.
     /// or
     /// </exception>
     /// <example>
@@ -285,14 +271,7 @@ public static class FileInfoHelper
 
         if (exceptions != null && exceptions.Count > 0)
         {
-            if (exceptions.Count == 1)
-            {
-                throw new Exception("Error moving files. See InnerException for details.", exceptions[0]);
-            }
-            else
-            {
-                throw new Exception($"{exceptions.Count} errors moving files. See InnerExceptions for Example details.", exceptions[0]);
-            }
+            throw new AggregateException("Errors moving files.", exceptions);
         }
 
         return files;

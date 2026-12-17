@@ -94,6 +94,11 @@ public static class Compressor
 
     private static void ValidateOptions(CompressorOptions options)
     {
+        if (!Enum.IsDefined(options.Mode))
+        {
+            throw new ArgumentOutOfRangeException(nameof(options), "The dynamics mode is invalid.");
+        }
+
         ArgumentOutOfRangeException.ThrowIfLessThan(options.Channels, 1);
         ArgumentOutOfRangeException.ThrowIfLessThan(options.SampleRate, 1);
 

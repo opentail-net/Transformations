@@ -229,7 +229,8 @@ public static class CollectionHelper
     {
         foreach (IEnumerable<T> childCollection in collections)
         {
-            foreach (T value in childCollection)
+            var values = ReferenceEquals(collection, childCollection) ? new List<T>(childCollection) : childCollection;
+            foreach (T value in values)
             {
                 collection.Add(value);
             }

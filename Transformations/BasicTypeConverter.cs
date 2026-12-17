@@ -15301,35 +15301,9 @@ public static class BasicTypeConverter
     /// </returns>
     private static ulong ConvertToULong(this string value, ulong defaultValue)
     {
-        // null not checked, should be if exposed as public
-        if (value.Length > 20)
-        {
-            return defaultValue;
-        }
-
-        ulong result = 0;
-        int i = 0;
-        ushort t;
-
-        //// uint cannot be negative.
-        if (value[0] == '-')
-        {
-            return defaultValue;
-        }
-
-        while (i < value.Length)
-        {
-            t = (ushort)(value[i] ^ 0x30);
-            if (t < 0 || t > 9)
-            {
-                return defaultValue;
-            }
-
-            result = (result * 10) + t;
-            i++;
-        }
-
-        return result;
+        return value.Length > 0 && value[0] != '+' && value[0] != '-' && ulong.TryParse(
+            value, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var result)
+            ? result : defaultValue;
     }
 
     /// <summary>
@@ -15475,41 +15449,9 @@ public static class BasicTypeConverter
     /// </returns>
     private static sbyte ConvertToSByte(this string value, sbyte defaultValue)
     {
-        // null not checked, should be if exposed as public
-        if (value.Length > 4)
-        {
-            return defaultValue;
-        }
-
-        int result = 0;
-        int i = 0;
-        int t;
-
-        //// uint cannot be negative.
-        bool isNegative = value[0] == '-';
-        if (isNegative)
-        {
-            i++;
-        }
-
-        while (i < value.Length)
-        {
-            t = value[i] ^ 0x30;
-            if (t < 0 || t > 9)
-            {
-                return defaultValue;
-            }
-
-            result = ((result * 10) + t);
-            i++;
-        }
-
-        if (isNegative)
-        {
-            result = result * -1;
-        }
-
-        return (sbyte)result;
+        return value.Length > 0 && value[0] != '+' && sbyte.TryParse(
+            value, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var result)
+            ? result : defaultValue;
     }
 
     /// <summary>
@@ -15655,35 +15597,9 @@ public static class BasicTypeConverter
     /// </returns>
     private static byte ConvertToByte(this string value, byte defaultValue)
     {
-        // null not checked, should be if exposed as public
-        if (value.Length > 3)
-        {
-            return defaultValue;
-        }
-
-        int result = 0;
-        int i = 0;
-        int t;
-
-        //// uint cannot be negative.
-        if (value[0] == '-')
-        {
-            return defaultValue;
-        }
-
-        while (i < value.Length)
-        {
-            t = value[i] ^ 0x30;
-            if (t < 0 || t > 9)
-            {
-                return defaultValue;
-            }
-
-            result = ((result * 10) + t);
-            i++;
-        }
-
-        return (byte)result;
+        return value.Length > 0 && value[0] != '+' && value[0] != '-' && byte.TryParse(
+            value, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var result)
+            ? result : defaultValue;
     }
 
     /// <summary>
@@ -15829,35 +15745,9 @@ public static class BasicTypeConverter
     /// </returns>
     private static ushort ConvertToUShort(this string value, ushort defaultValue)
     {
-        // null not checked, should be if exposed as public
-        if (value.Length > 5)
-        {
-            return defaultValue;
-        }
-
-        int result = 0;
-        int i = 0;
-        int t;
-
-        //// uint cannot be negative.
-        if (value[0] == '-')
-        {
-            return defaultValue;
-        }
-
-        while (i < value.Length)
-        {
-            t = value[i] ^ 0x30;
-            if (t < 0 || t > 9)
-            {
-                return defaultValue;
-            }
-
-            result = ((result * 10) + t);
-            i++;
-        }
-
-        return (ushort)result;
+        return value.Length > 0 && value[0] != '+' && value[0] != '-' && ushort.TryParse(
+            value, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var result)
+            ? result : defaultValue;
     }
 
     /// <summary>
@@ -16003,35 +15893,9 @@ public static class BasicTypeConverter
     /// </returns>
     private static uint ConvertToUInt(this string value, uint defaultValue)
     {
-        // null not checked, should be if exposed as public
-        if (value.Length > 11)
-        {
-            return defaultValue;
-        }
-
-        int result = 0;
-        int i = 0;
-        int t;
-
-        //// uint cannot be negative.
-        if (value[0] == '-')
-        {    
-            return defaultValue;
-        }
-
-        while (i < value.Length)
-        {
-            t = value[i] ^ 0x30;
-            if (t < 0 || t > 9)
-            {
-                return defaultValue;
-            }
-
-            result = (result * 10) + t;
-            i++;
-        }
-
-        return (uint)result;
+        return value.Length > 0 && value[0] != '+' && value[0] != '-' && uint.TryParse(
+            value, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var result)
+            ? result : defaultValue;
     }
 
     /// <summary>
@@ -16177,41 +16041,9 @@ public static class BasicTypeConverter
     /// </returns>
     private static short ConvertToShort(this string value, short defaultValue)
     {
-        // null not checked, should be if exposed as public
-        if (value.Length > 6)
-        {
-            return defaultValue;
-        }
-
-        int result = 0;
-        int i = 0;
-        int t;
-
-        bool isNegative = value[0] == '-';
-
-        if (isNegative)
-        {
-            i++;
-        }
-
-        while (i < value.Length)
-        {
-            t = value[i] ^ 0x30;
-            if (t < 0 || t > 9)
-            {
-                return defaultValue;
-            }
-
-            result = (result * 10) + t;
-            i++;
-        }
-
-        if (isNegative)
-        {
-            result = result * -1;
-        }
-
-        return (short)result;
+        return value.Length > 0 && value[0] != '+' && short.TryParse(
+            value, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var result)
+            ? result : defaultValue;
     }
 
     /// <summary>
@@ -16356,41 +16188,9 @@ public static class BasicTypeConverter
     /// </returns>
     private static int ConvertToInt(this string value, int defaultValue)
     {
-        // null not checked, should be if exposed as public
-        if (value.Length > 11)
-        {
-            return defaultValue;
-        }
-
-        int result = 0;
-        int i = 0;
-        int t;
-
-        bool isNegative = value[0] == '-';
-
-        if (isNegative)
-        {
-            i++;
-        }
-
-        while (i < value.Length)
-        {
-            t = value[i] ^ 0x30;
-            if (t < 0 || t > 9)
-            {
-                return defaultValue;
-            }
-
-            result = (result * 10) + t;
-            i++;
-        }
-
-        if (isNegative)
-        {
-            result = result * -1;
-        }
-
-        return result;
+        return value.Length > 0 && value[0] != '+' && int.TryParse(
+            value, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var result)
+            ? result : defaultValue;
     }
 
     /// <summary>
@@ -16535,42 +16335,9 @@ public static class BasicTypeConverter
     /// </returns>
     private static long ConvertToLong(this string value, long defaultValue)
     {
-        // null not checked, should be if exposed as public
-        if (value.Length > 20)
-        {
-            return defaultValue;
-        }
-
-        long result = 0;
-        int t;
-        int i = 0;
-
-        bool isNegative = value[0] == '-';
-
-        if (isNegative)
-        {
-            i++;
-        }
-
-        while (i < value.Length)
-        {
-            t = value[i] ^ 0x30;
-            //// - '0'
-            if (t < 0 || t > 9)
-            {
-                return defaultValue;
-            }
-
-            result = (result * 10) + t;
-            i++;
-        }
-
-        if (isNegative)
-        {
-            result = result * -1;
-        }
-
-        return result;
+        return value.Length > 0 && value[0] != '+' && long.TryParse(
+            value, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var result)
+            ? result : defaultValue;
     }
 
     /// <summary>

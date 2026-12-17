@@ -6,7 +6,7 @@ public static class DirectoryInfoHelper
     #region Methods
 
     /// <summary>
-    /// Copies the entire directory to another one
+    /// Copies the entire directory to another one. Directory links within the source or destination tree are rejected.
     /// </summary>
     /// <param name="sourceDirectory">The source directory.</param>
     /// <param name="targetDirectoryPath">The target directory path.</param>
@@ -19,25 +19,111 @@ public static class DirectoryInfoHelper
     }
 
     /// <summary>
-    /// Copies the entire directory to another one
+    /// Copies the entire directory to another one. Directory links within the source or destination tree are rejected.
     /// </summary>
     /// <param name="sourceDirectory">The source directory.</param>
     /// <param name="targetDirectory">The target directory.</param>
+    /// <exception cref="ArgumentException">The destination is the source or is inside it.</exception>
+    /// <exception cref="IOException">A link in the copied tree is encountered or an I/O operation fails.</exception>
     public static void CopyTo(this DirectoryInfo sourceDirectory, DirectoryInfo targetDirectory)
     {
-        if (targetDirectory.Exists == false)
+        ArgumentNullException.ThrowIfNull(sourceDirectory);
+        ArgumentNullException.ThrowIfNull(targetDirectory);
+
+        var sourcePath = ResolveDirectoryPath(sourceDirectory.FullName);
+        var targetPath = ResolveDirectoryPath(targetDirectory.FullName);
+        EnsureOutsideSource(sourcePath, targetPath);
+        RejectReparsePointsInPath(sourcePath);
+        RejectReparsePointsInPath(targetPath);
+
+        // Inspect the complete tree before creating anything. Links can lead back into
+        // the source or redirect writes outside the requested destination.
+        var directories = new List<(string Source, string Target)>();
+        var files = new List<(string Source, string Target)>();
+        var pending = new Stack<(string Source, string Target)>();
+        pending.Push((sourcePath, targetPath));
+        while (pending.Count > 0)
         {
-            targetDirectory.Create();
+            var (source, target) = pending.Pop();
+            EnsureOutsideSource(sourcePath, target);
+            RejectReparsePointsInPath(target);
+            var directory = new DirectoryInfo(source);
+            directories.Add((source, target));
+            foreach (var child in directory.GetDirectories())
+            {
+                RejectReparsePointsInPath(child.FullName);
+                pending.Push((child.FullName, Path.Combine(target, child.Name)));
+            }
+
+            foreach (var file in directory.GetFiles())
+            {
+                RejectReparsePointsInPath(file.FullName);
+                var destination = Path.Combine(target, file.Name);
+                EnsureOutsideSource(sourcePath, destination);
+                RejectReparsePointsInPath(destination);
+                files.Add((file.FullName, destination));
+            }
         }
 
-        foreach (var childDirectory in sourceDirectory.GetDirectories())
+        foreach (var (_, target) in directories)
         {
-            CopyTo(childDirectory, Path.Combine(targetDirectory.FullName, childDirectory.Name));
+            Directory.CreateDirectory(target);
         }
 
-        foreach (var file in sourceDirectory.GetFiles())
+        foreach (var (source, target) in files)
         {
-            file.CopyTo(Path.Combine(targetDirectory.FullName, file.Name));
+            File.Copy(source, target);
+        }
+    }
+
+    private static string ResolveDirectoryPath(string path)
+    {
+        var fullPath = Path.GetFullPath(path);
+        var root = Path.GetPathRoot(fullPath)!;
+        var current = root;
+        foreach (var segment in fullPath.Substring(root.Length).Split(Path.DirectorySeparatorChar, StringSplitOptions.RemoveEmptyEntries))
+        {
+            current = Path.Combine(current, segment);
+            try
+            {
+                if ((File.GetAttributes(current) & FileAttributes.ReparsePoint) != 0)
+                {
+                    var resolved = new DirectoryInfo(current).ResolveLinkTarget(returnFinalTarget: true);
+                    if (resolved == null || !resolved.Exists)
+                        throw new IOException($"Cannot resolve directory link: {current}");
+                    current = resolved.FullName;
+                }
+            }
+            catch (FileNotFoundException) { }
+            catch (DirectoryNotFoundException) { }
+        }
+
+        return Path.TrimEndingDirectorySeparator(current);
+    }
+    private static void EnsureOutsideSource(string source, string target)
+    {
+        var comparison = (OperatingSystem.IsWindows() || OperatingSystem.IsMacOS()) ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        var normalizedTarget = Path.TrimEndingDirectorySeparator(Path.GetFullPath(target));
+        var prefix = Path.EndsInDirectorySeparator(source) ? source : source + Path.DirectorySeparatorChar;
+        if (string.Equals(source, normalizedTarget, comparison) || normalizedTarget.StartsWith(prefix, comparison))
+        {
+            throw new ArgumentException("The destination must be outside the source directory.", nameof(target));
+        }
+    }
+
+    private static void RejectReparsePointsInPath(string path)
+    {
+        for (string? current = Path.GetFullPath(path); current != null; current = Path.GetDirectoryName(current))
+        {
+            try
+            {
+                if ((File.GetAttributes(current) & FileAttributes.ReparsePoint) != 0)
+                {
+                    throw new IOException($"Directory copies do not follow reparse points: {current}");
+                }
+            }
+            catch (FileNotFoundException) { }
+            catch (DirectoryNotFoundException) { }
         }
     }
 
@@ -124,9 +210,13 @@ public static class DirectoryInfoHelper
     public static FileInfo[] GetFiles(this DirectoryInfo directory, params string[] patterns)
     {
         var files = new List<FileInfo>();
+        var seen = new HashSet<string>((OperatingSystem.IsWindows() || OperatingSystem.IsMacOS()) ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
         foreach (var pattern in patterns)
         {
-            files.AddRange(directory.GetFiles(pattern));
+            foreach (var file in directory.GetFiles(pattern))
+            {
+                if (seen.Add(Path.GetFullPath(file.FullName))) files.Add(file);
+            }
         }
 
         return files.ToArray();

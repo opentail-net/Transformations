@@ -623,6 +623,7 @@ using System.Globalization;
         [SuppressMessage("StyleCop.CSharp.DocumentationRules", "SA1650:ElementDocumentationMustBeSpelledCorrectly", Justification = "Reviewed. Suppression is OK here.")]
         public static DateTime FirstOfMonth(this DateTime date, DayOfWeek offsetToFirstDayOfWeek)
         {
+            if (!Enum.IsDefined(offsetToFirstDayOfWeek)) throw new ArgumentOutOfRangeException(nameof(offsetToFirstDayOfWeek));
             var dt = date.FirstOfMonth();
             while (dt.DayOfWeek != offsetToFirstDayOfWeek)
             {
@@ -712,6 +713,7 @@ using System.Globalization;
         /// <returns>The date time.</returns>
         public static DateTime LastOfMonth(this DateTime date, DayOfWeek dayOfWeek)
         {
+            if (!Enum.IsDefined(dayOfWeek)) throw new ArgumentOutOfRangeException(nameof(dayOfWeek));
             var dt = date.LastOfMonth();
             while (dt.DayOfWeek != dayOfWeek)
             {
@@ -771,12 +773,12 @@ using System.Globalization;
         [SuppressMessage("StyleCop.CSharp.DocumentationRules", "SA1650:ElementDocumentationMustBeSpelledCorrectly", Justification = "Reviewed. Suppression is OK here.")]
         public static DateTime SetTime(this DateTime date, TimeSpan time)
         {
-            if (date.Date.Ticks + time.Ticks < DateTime.MinValue.Ticks)
+            if (time.Ticks < -date.Date.Ticks)
             {
                 return DateTime.MinValue;
             }
 
-            if (date.Date.Ticks + time.Ticks > DateTime.MaxValue.Ticks)
+            if (time.Ticks > DateTime.MaxValue.Ticks - date.Date.Ticks)
             {
                 return DateTime.MaxValue;
             }
