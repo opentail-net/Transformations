@@ -80,3 +80,7 @@ When any model is set to Max effort, that is a capacity limit, not a target to s
 Utility safety behavior is documented in Transformations.Core/README.md. Directory copies reject links within the tree and overlapping destinations. Bulk file failures retain all exceptions. Integer overflow returns the configured default.
 
 Link validation and DateDiff modes are documented in Transformations.Core/README.md. Bootstrap links must be HTTP(S) or safe relative references. DateDiff defaults to completed intervals and can count SQL-style boundaries.
+
+ZIP directory validation runs before archive opening and sniffing. Section chunk offsets use synthetic section text. Millisecond conversion now checks Int32 overflow.
+
+The PCM16 WAV reader respects RIFF boundaries. Excel extraction skips dropped hidden rows when selecting headers.

@@ -260,7 +260,7 @@ public class EmlExtractor : ITextExtractor, IPartGatedContainer
         // A disguised attachment (invoice.pdf that is really an Office file) is a classic malware carrier. Report it,
         // and parse it as what it is (never as a container it did not announce); if that is not possible, its content
         // was not inspected and the part says so.
-        var detected = ContentTypeDetector.DetectMismatch(ext, bytes);
+        var detected = ContentTypeDetector.DetectMismatch(ext, bytes, options);
         if (detected != null)
             Warn(options, ExtractionWarningCodes.ContentTypeMismatch, fileName,
                 $"Attachment extension '{ext}' does not match its content, which is '{detected}'.");

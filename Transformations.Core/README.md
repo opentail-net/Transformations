@@ -264,3 +264,5 @@ as in SQL Server, with Sunday as the week boundary. DayOfYear and Weekday count 
 Calendar intervals use Gregorian dates and require the original day of month in completed mode.
 DateTime values are treated as wall-clock times.
 Collection string joins preserve empty elements and skip nulls.
+
+GetMilliseconds throws on Int32 overflow. Use GetMillisecondsLong for the full range of signed Int32 interval lengths.

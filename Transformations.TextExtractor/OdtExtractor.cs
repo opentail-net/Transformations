@@ -36,8 +36,7 @@ public class OdtExtractor : ITextExtractor
     public string ExtractText(byte[] fileData, ExtractionOptions? options)
     {
         ExtractionGuard.EnsurePackageWithinLimits(fileData, options, "OpenDocument");
-        using var ms = new MemoryStream(fileData);
-        return ExtractFromStream(ms, options);
+        return ExtractFromArchive(fileData, options);
     }
 
     /// <inheritdoc />
@@ -57,11 +56,11 @@ public class OdtExtractor : ITextExtractor
             => element.Attribute(TextNs + "style-name")?.Value is { } name && HiddenTextStyles.TryGetValue(name, out var how) ? how : null;
     }
 
-    private static string ExtractFromStream(Stream stream, ExtractionOptions? options)
+    private static string ExtractFromArchive(byte[] data, ExtractionOptions? options)
     {
         bool slideMarkers = options?.IncludePageMarkers == true;
 
-        using var zip = new ZipArchive(stream, ZipArchiveMode.Read);
+        using var zip = ZipDirectoryGuard.Open(data, options, "OpenDocument");
         var contentEntry = zip.GetEntry("content.xml");
         if (contentEntry == null) return string.Empty;
 

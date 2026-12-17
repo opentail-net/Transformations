@@ -105,7 +105,7 @@ public class TextExtractorReviewRound9Tests
         var result = _extractor.GetText("d.docx", docx, new ExtractionOptions { MaxContainerEntries = 100 });
 
         Assert.That(result.ErrorKind, Is.EqualTo(ExtractionErrorKind.LimitExceeded));
-        Assert.That(result.ErrorMessage, Does.Contain("declares 60000 parts"));
+        Assert.That(result.ErrorMessage, Does.Contain("declares 60000 entries"));
     }
 
     // ── 3. Raw HTML in Markdown ───────────────────────────────────────────────

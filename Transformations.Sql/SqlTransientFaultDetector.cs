@@ -23,7 +23,7 @@ namespace Transformations.Sql
         ///   <item><description>233: Connection initialization error</description></item>
         ///   <item><description>921: Database not yet recovered</description></item>
         ///   <item><description>1205: Deadlock victim</description></item>
-        ///   <item><description>1221: Lock request timeout</description></item>
+        ///   <item><description>1222: Lock request time out period exceeded</description></item>
         ///   <item><description>1807: Could not obtain exclusive lock on database</description></item>
         ///   <item><description>8628: Timeout waiting for memory grant</description></item>
         ///   <item><description>8645: Timeout waiting for memory resource</description></item>
@@ -53,7 +53,7 @@ namespace Transformations.Sql
         private static readonly HashSet<int> TransientErrorNumbers = new()
         {
             -2, 53, 64, 121, 233, 921,
-            1205, 1221, 1807,
+            1205, 1222, 1807,
             8628, 8645,
             10053, 10054, 10060,
             10928, 10929, 10936,
@@ -62,6 +62,9 @@ namespace Transformations.Sql
             41301, 41302, 41305, 41325, 41839,
             49918, 49919, 49920
         };
+
+        private static readonly IReadOnlyCollection<int> TransientErrorSnapshot =
+            Array.AsReadOnly(System.Linq.Enumerable.ToArray(TransientErrorNumbers));
 
         /// <summary>
         /// Determines whether the given exception represents a transient SQL fault.
@@ -99,6 +102,6 @@ namespace Transformations.Sql
         /// Useful for logging or diagnostics.
         /// </summary>
         /// <returns>A read-only set of transient error numbers.</returns>
-        public static IReadOnlyCollection<int> GetTransientErrorNumbers() => TransientErrorNumbers;
+        public static IReadOnlyCollection<int> GetTransientErrorNumbers() => TransientErrorSnapshot;
     }
 }

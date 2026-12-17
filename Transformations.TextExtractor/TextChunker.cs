@@ -25,7 +25,7 @@ public static class TextChunker
 
         while (index < text.Length)
         {
-            int end = Math.Min(index + maxLength, text.Length);
+            int end = index + Math.Min(maxLength, text.Length - index);
 
             // Snap to nearest word boundary to avoid splitting mid-word
             if (end < text.Length && !char.IsWhiteSpace(text[end]))
@@ -44,7 +44,20 @@ public static class TextChunker
             // Continue from where this chunk really ended (it may have snapped back to a word
             // boundary), stepping back by the overlap only while that still makes progress.
             int next = end - overlap;
-            index = next > index ? next : end;
+            if (next <= index) next = end;
+            // Move an overlap start to the beginning of its word. If that would
+            // repeat this chunk, move forward to the next boundary instead.
+            if (next < end && next > 0 && !char.IsWhiteSpace(text[next - 1]) && !char.IsWhiteSpace(text[next]))
+            {
+                int boundary = next;
+                while (boundary > index && !char.IsWhiteSpace(text[boundary - 1])) boundary--;
+                if (boundary > index) next = boundary;
+                else
+                {
+                    while (next < end && !char.IsWhiteSpace(text[next])) next++;
+                }
+            }
+            index = next;
         }
 
         return chunks.AsReadOnly();
@@ -107,6 +120,8 @@ public static class TextChunker
     /// Converts a list of <see cref="MarkdownSection"/> objects into chunks, one chunk per section.
     /// Sections longer than <paramref name="maxLength"/> are further split by paragraphs.
     /// Each produced chunk carries a <see cref="TextChunk.HeadingPath"/> derived from the section hierarchy.
+    /// Offsets refer to the synthetic concatenation of each section body (or title for an empty body),
+    /// separated by one newline. They do not refer to the original Markdown source.
     /// </summary>
     public static IReadOnlyList<TextChunk> ChunkBySections(
         IReadOnlyList<MarkdownSection> sections,
@@ -341,8 +356,8 @@ public enum OverlapMode
 /// </summary>
 /// <param name="Index">Zero-based position of this chunk in the sequence.</param>
 /// <param name="Text">The chunk content.</param>
-/// <param name="StartOffset">Character offset into the original text where this chunk begins.</param>
-/// <param name="EndOffset">Character offset into the original text where this chunk ends (exclusive).</param>
+/// <param name="StartOffset">Character offset where this chunk begins. Section chunks use synthetic section text.</param>
+/// <param name="EndOffset">Exclusive character offset. Section chunks use synthetic section text.</param>
 public sealed record TextChunk(int Index, string Text, int StartOffset, int EndOffset)
 {
     /// <summary>

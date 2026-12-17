@@ -290,7 +290,7 @@ public class TextExtractor : IDocumentTextExtractor
 
         var warnings = new List<ExtractionWarning>();
         var safety = new SafetyCollector();
-        var mismatch = ContentTypeDetector.DetectMismatch(Path.GetExtension(fileName), content);
+        var mismatch = ContentTypeDetector.DetectMismatch(Path.GetExtension(fileName), content, options);
         using var cancellation = new ExtractionCancellationScope(options, callerToken);
         var effectiveOptions = WithWarningCapture(options, warnings, safety, out var callerSinks) with { CancellationToken = cancellation.Token };
 
@@ -339,7 +339,7 @@ public class TextExtractor : IDocumentTextExtractor
 
         var warnings = new List<ExtractionWarning>();
         var safety = new SafetyCollector();
-        var mismatch = ContentTypeDetector.DetectMismatch(Path.GetExtension(fileName), content);
+        var mismatch = ContentTypeDetector.DetectMismatch(Path.GetExtension(fileName), content, options);
         using var cancellation = new ExtractionCancellationScope(options, callerToken);
         var effectiveOptions = WithWarningCapture(options, warnings, safety, out var callerSinks) with { CancellationToken = cancellation.Token };
 
@@ -412,16 +412,23 @@ public class TextExtractor : IDocumentTextExtractor
             return ($"File is {content.Length} bytes; the limit is {maxInput} bytes (ExtractionOptions.MaxInputBytes).",
                 ExtractionErrorKind.TooLarge);
 
-        processor = Route(fileName, content);
+        if (ExtractionGuard.IsZip(content))
+        {
+            try { ZipDirectoryGuard.Validate(content, options.MaxContainerEntries, "ZIP"); }
+            catch (ExtractionLimitExceededException ex) { return (ex.Message, ExtractionErrorKind.LimitExceeded); }
+            catch (InvalidDataException ex) { return (ex.Message, ExtractionErrorKind.Corrupted); }
+        }
+
+        processor = Route(fileName, content, options);
         // A strong signature that contradicts the extension wins: tolerant parsers (HTML, Markdown) would otherwise
         // "succeed" on another format's bytes and leave the real content uninspected.
-        processor = UntrustedPart.PreferDetected(processor, ContentTypeDetector.DetectMismatch(Path.GetExtension(fileName), content),
+        processor = UntrustedPart.PreferDetected(processor, ContentTypeDetector.DetectMismatch(Path.GetExtension(fileName), content, options),
             _extractors, options);
         if (processor == null)
             return ($"Unsupported file type: {Path.GetExtension(fileName)}", ExtractionErrorKind.Unsupported);
 
-        if (processor is TxtExtractor && ContentTypeDetector.IsImageExtension(ContentTypeDetector.SniffExtension(content)))
-            return ($"File is an image ({ContentTypeDetector.SniffExtension(content)}); its text, if any, needs OCR: {fileName}",
+        if (processor is TxtExtractor && ContentTypeDetector.IsImageExtension(ContentTypeDetector.SniffExtension(content, options)))
+            return ($"File is an image ({ContentTypeDetector.SniffExtension(content, options)}); its text, if any, needs OCR: {fileName}",
                 ExtractionErrorKind.NeedsOcr);
 
         if (processor is TxtExtractor && TxtExtractor.IsBinary(content))
@@ -446,14 +453,14 @@ public class TextExtractor : IDocumentTextExtractor
         List<ExtractionWarning> warnings, SafetyCollector safety, CallerSinks callerSinks, ref ITextExtractor processor,
         out string? withheld)
     {
-        callerSinks.Buffering = options.RetryWithDetectedFormat && SniffedAlternative(content, processor) != null;
+        callerSinks.Buffering = options.RetryWithDetectedFormat && SniffedAlternative(content, processor, options) != null;
         try
         {
             return ExtractGated(processor, content, options, fileName, out withheld);
         }
         catch (Exception ex) when (options.RetryWithDetectedFormat
                                    && ex is not (OperationCanceledException or ExtractionLimitExceededException)
-                                   && SniffedAlternative(content, processor) is { } alternative)
+                                   && SniffedAlternative(content, processor, options) is { } alternative)
         {
             _logger.LogWarning(ex, "{Extractor} failed on {FileName}; content looks like {Alternative}, retrying",
                 processor.GetType().Name, fileName, alternative.GetType().Name);
@@ -513,9 +520,9 @@ public class TextExtractor : IDocumentTextExtractor
             $"Extension '{Path.GetExtension(fileName)}' does not match the content, which is '{detected}'."));
     }
 
-    private ITextExtractor? SniffedAlternative(byte[] content, ITextExtractor failed)
+    private ITextExtractor? SniffedAlternative(byte[] content, ITextExtractor failed, ExtractionOptions options)
     {
-        var sniffed = ContentTypeDetector.SniffExtension(content);
+        var sniffed = ContentTypeDetector.SniffExtension(content, options);
         if (sniffed == null) return null;
         var alternative = _extractors.FirstOrDefault(e => e.CanHandle(sniffed) && e is not TxtExtractor);
         if (alternative is null or ZipExtractor or EmlExtractor or MsgExtractor or EpubExtractor || ReferenceEquals(alternative, failed))
@@ -550,7 +557,7 @@ public class TextExtractor : IDocumentTextExtractor
 
     // ── Routing ──────────────────────────────────────────────────────────────
 
-    private ITextExtractor? Route(string fileName, byte[] content)
+    private ITextExtractor? Route(string fileName, byte[] content, ExtractionOptions options)
     {
         var extension = Path.GetExtension(fileName);
         var byExtension = _extractors.FirstOrDefault(e => e.CanHandle(extension));
@@ -560,7 +567,7 @@ public class TextExtractor : IDocumentTextExtractor
             return matched;
 
         // Fall back to magic-byte sniffing for better specificity
-        var sniffed = ContentTypeDetector.SniffExtension(content);
+        var sniffed = ContentTypeDetector.SniffExtension(content, options);
         if (sniffed != null)
         {
             var byContent = _extractors.FirstOrDefault(e => e.CanHandle(sniffed) && e is not TxtExtractor);

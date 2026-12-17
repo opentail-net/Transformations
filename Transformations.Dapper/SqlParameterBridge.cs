@@ -31,7 +31,7 @@ namespace Transformations.Dapper
 
             foreach (PropertyInfo prop in properties)
             {
-                if (!prop.CanRead)
+                if (!prop.CanRead || prop.GetIndexParameters().Length != 0)
                 {
                     continue;
                 }
@@ -60,14 +60,14 @@ namespace Transformations.Dapper
                 throw new ArgumentNullException(nameof(parameters));
             }
 
-            typeMappings ??= new Dictionary<string, SqlDbType>(StringComparer.OrdinalIgnoreCase);
+            var normalizedMappings = NormalizeMappings(typeMappings);
 
             PropertyInfo[] properties = parameters.GetType().GetProperties(BindingFlags.Public | BindingFlags.Instance);
             var result = new List<SqlParameter>(properties.Length);
 
             foreach (PropertyInfo prop in properties)
             {
-                if (!prop.CanRead)
+                if (!prop.CanRead || prop.GetIndexParameters().Length != 0)
                 {
                     continue;
                 }
@@ -75,7 +75,7 @@ namespace Transformations.Dapper
                 object? value = prop.GetValue(parameters);
                 var sqlParam = new SqlParameter($"@{prop.Name}", value ?? DBNull.Value);
 
-                if (typeMappings.TryGetValue(prop.Name, out SqlDbType dbType))
+                if (normalizedMappings.TryGetValue(prop.Name, out SqlDbType dbType))
                 {
                     sqlParam.SqlDbType = dbType;
                 }
@@ -107,7 +107,7 @@ namespace Transformations.Dapper
 
             foreach (PropertyInfo prop in properties)
             {
-                if (!prop.CanRead)
+                if (!prop.CanRead || prop.GetIndexParameters().Length != 0)
                 {
                     continue;
                 }
@@ -138,14 +138,14 @@ namespace Transformations.Dapper
                 throw new ArgumentNullException(nameof(parameters));
             }
 
-            typeMappings ??= new Dictionary<string, SqlDbType>(StringComparer.OrdinalIgnoreCase);
+            var normalizedMappings = NormalizeMappings(typeMappings);
 
             PropertyInfo[] properties = typeof(T).GetProperties(BindingFlags.Public | BindingFlags.Instance);
             var result = new List<SqlParameter>(properties.Length);
 
             foreach (PropertyInfo prop in properties)
             {
-                if (!prop.CanRead)
+                if (!prop.CanRead || prop.GetIndexParameters().Length != 0)
                 {
                     continue;
                 }
@@ -153,7 +153,7 @@ namespace Transformations.Dapper
                 object? value = prop.GetValue(parameters);
                 var sqlParam = new SqlParameter($"@{prop.Name}", value ?? DBNull.Value);
 
-                if (typeMappings.TryGetValue(prop.Name, out SqlDbType dbType))
+                if (normalizedMappings.TryGetValue(prop.Name, out SqlDbType dbType))
                 {
                     sqlParam.SqlDbType = dbType;
                 }
@@ -162,6 +162,26 @@ namespace Transformations.Dapper
             }
 
             return result;
+        }
+        private static Dictionary<string, SqlDbType> NormalizeMappings(IDictionary<string, SqlDbType>? mappings)
+        {
+            var normalized = new Dictionary<string, SqlDbType>(StringComparer.OrdinalIgnoreCase);
+            if (mappings is null)
+            {
+                return normalized;
+            }
+
+            foreach (var mapping in mappings)
+            {
+                if (normalized.TryGetValue(mapping.Key, out var existing) && existing != mapping.Value)
+                {
+                    throw new ArgumentException("Conflicting mappings for the same property name.", nameof(mappings));
+                }
+
+                normalized[mapping.Key] = mapping.Value;
+            }
+
+            return normalized;
         }
     }
 }

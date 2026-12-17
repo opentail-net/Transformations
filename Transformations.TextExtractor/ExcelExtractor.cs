@@ -71,10 +71,13 @@ public class ExcelExtractor : ITextExtractor
                     values[i] = value;
                 }
 
+                // Hidden rows are still reported to the safety gate, but cannot supply headers when dropped.
+                if (rowHidden && hiddenMode == HiddenTextMode.Drop) continue;
+
                 if (!isHeaderRead)
                 {
                     for (int i = 0; i < values.Length; i++)
-                        headers.Add(values[i].Length > 0 || reader.GetValue(i) != null ? values[i] : $"Column{i}");
+                        headers.Add(string.IsNullOrWhiteSpace(values[i]) ? $"Column{i}" : values[i]);
                     isHeaderRead = true;
                     continue;
                 }
