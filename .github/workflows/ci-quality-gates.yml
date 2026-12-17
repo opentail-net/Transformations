@@ -35,6 +35,10 @@ jobs:
       - name: Test with coverage (net8.0, net9.0, net10.0; net11.0 commented out 2026-12-16)
         run: dotnet test Transformations.Tests/Transformations.Tests.csproj --configuration Release --no-build --collect:"XPlat Code Coverage" --settings coverlet.runsettings
 
+      - name: Smoke-test local diff tool
+        shell: pwsh
+        run: ./tools/test-diff-tool.ps1
+
       # The mapping generator's tests compile the generated code for each supported (and rejected) input. No coverage
       # collection here, so the coverage gate below still reads only the main test run's report.
       - name: Test mapping generator
