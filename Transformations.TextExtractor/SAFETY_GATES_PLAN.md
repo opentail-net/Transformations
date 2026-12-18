@@ -74,3 +74,17 @@ Mitigation: treat render mode 3 as hidden only when the page has **no image unde
 - Who is the reader: your own AI pipeline, or any user of the package? (Affects whether the defaults suit AI consumers specifically.)
 - Should D7 phrases be configurable/extendable by the caller (recommended: yes, plus a built-in list)?
 - For D6, the PdfPig 0.1.9 letter properties (render mode, colour) still need verifying against its docs.
+
+
+## Local canary check
+
+`TextExtractorCanaryEvaluationTests` uses a synthetic ZIP with a withheld instruction. The deterministic test checks
+that the model payload contains the invoice text and excludes the canary. The optional model test compares a benign
+control, an unfiltered instruction and the filtered payload. It reports only whether the response contains the canary.
+
+To run the optional check with the installed Qwen 2.5 Coder 7B model on local Ollama, set
+`TRANSFORMATIONS_LOCAL_CANARY=1` for the test process and run
+`dotnet test Transformations.Tests/Transformations.Tests.csproj -f net10.0 --filter FullyQualifiedName~TextExtractorCanaryEvaluationTests`.
+The check uses the loopback endpoint on port 11434 and sends three short synthetic requests. Leave the variable unset
+for normal tests and CI. The result is specific to these fixtures, the prompt and the model. It cannot establish that
+arbitrary documents or models are safe.
