@@ -11,6 +11,8 @@ public static class ArrayHelper
     {
         // High-Visibility Guard: Never throw NullReferenceException manually.
         ArgumentNullException.ThrowIfNull(array);
+        ArgumentOutOfRangeException.ThrowIfNegative(index);
+        ArgumentOutOfRangeException.ThrowIfNegative(length);
 
         int available = Math.Max(0, array.Length - index);
         int actualCopyCount = Math.Min(length, available);

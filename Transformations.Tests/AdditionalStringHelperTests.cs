@@ -265,6 +265,22 @@ namespace Transformations.Tests
             Assert.That(actual, Is.EqualTo(expected));
         }
 
+        [TestCase("", int.MaxValue)]
+        [TestCase("", 0)]
+        public void Repeat_EmptyInput_ReturnsImmediately(string input, int count)
+        {
+            Assert.That(input.Repeat(count), Is.Empty);
+        }
+
+        [TestCase("", -1)]
+        [TestCase("a", -1)]
+        [TestCase("ab", int.MaxValue)]
+        public void Repeat_InvalidCount_ThrowsBeforeAllocating(string input, int count)
+        {
+            Assert.That(Assert.Throws<ArgumentOutOfRangeException>(() => input.Repeat(count))!.ParamName,
+                Is.EqualTo("repeatCount"));
+        }
+
         #endregion Repeat
 
         #region Reverse
@@ -323,6 +339,15 @@ namespace Transformations.Tests
 
             //// Assert
             Assert.That(actual, Is.EqualTo(expected));
+        }
+
+        [TestCase("A\U0001F642B", "B\U0001F642A")]
+        [TestCase("Ae\u0301B", "Be\u0301A")]
+        [TestCase("A\U0001F469\u200D\U0001F4BBB", "B\U0001F469\u200D\U0001F4BBA")]
+        [TestCase("A\r\nB", "B\r\nA")]
+        public void Reverse_PreservesTextElements(string input, string expected)
+        {
+            Assert.That(input.Reverse(), Is.EqualTo(expected));
         }
 
         #endregion Reverse
