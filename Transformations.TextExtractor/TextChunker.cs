@@ -239,6 +239,7 @@ public static class TextChunker
         var chunks = new List<TextChunk>();
         int chunkIndex = 0;
         int i = 0;
+        int firstUncovered = 0;
 
         while (i < segments.Count)
         {
@@ -252,9 +253,18 @@ public static class TextChunker
                 j++;
             }
 
+            // If overlap leaves no room for a new segment, start again at the first unseen segment.
+            if (j <= firstUncovered)
+            {
+                i = firstUncovered;
+                continue;
+            }
+
             // An oversized single segment is still emitted whole (j == i + 1), which prevents an infinite loop.
             int chunkEnd = SegmentEnd(segments[j - 1]);
             chunks.Add(new TextChunk(chunkIndex++, text[chunkStart..chunkEnd], chunkStart, chunkEnd));
+            firstUncovered = j;
+            if (j == segments.Count) break;
 
             if (overlapTokens > 0)
             {
@@ -286,6 +296,7 @@ public static class TextChunker
         var chunks = new List<TextChunk>();
         int chunkIndex = 0;
         int i = 0;
+        int firstUncovered = 0;
 
         while (i < segments.Count)
         {
@@ -299,8 +310,16 @@ public static class TextChunker
                 j++;
             }
 
+            if (j <= firstUncovered)
+            {
+                i = firstUncovered;
+                continue;
+            }
+
             int chunkEnd = SegmentEnd(segments[j - 1]);
             chunks.Add(new TextChunk(chunkIndex++, text[chunkStart..chunkEnd], chunkStart, chunkEnd));
+            firstUncovered = j;
+            if (j == segments.Count) break;
 
             if (overlapMode == OverlapMode.Segment)
             {
