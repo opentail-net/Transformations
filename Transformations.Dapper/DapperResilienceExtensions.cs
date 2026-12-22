@@ -52,7 +52,7 @@ namespace Transformations.Dapper
                     var command = new CommandDefinition(sql, param, transaction, commandTimeout, commandType, cancellationToken: cancellationToken);
                     return connection.QueryAsync<T>(command);
                 },
-                retryCount: transaction is null ? retryCount : 0,
+                retryCount: TransactionRetryCount(retryCount, transaction),
                 initialDelay: initialDelay ?? DefaultInitialDelay,
                 shouldRetry: Transformations.Sql.SqlTransientFaultDetector.IsTransient,
                 cancellationToken: cancellationToken);
@@ -91,7 +91,7 @@ namespace Transformations.Dapper
                     var command = new CommandDefinition(sql, param, transaction, commandTimeout, commandType, cancellationToken: cancellationToken);
                     return connection.QuerySingleOrDefaultAsync<T?>(command);
                 },
-                retryCount: transaction is null ? retryCount : 0,
+                retryCount: TransactionRetryCount(retryCount, transaction),
                 initialDelay: initialDelay ?? DefaultInitialDelay,
                 shouldRetry: Transformations.Sql.SqlTransientFaultDetector.IsTransient,
                 cancellationToken: cancellationToken);
@@ -137,7 +137,7 @@ namespace Transformations.Dapper
             return Resilience.RetryAsync(
                 operation: () => connection.ExecuteAsync(new CommandDefinition(
                     sql, param, commandTimeout: commandTimeout, commandType: commandType, cancellationToken: cancellationToken)),
-                retryCount: retryCount,
+                retryCount: TransactionRetryCount(retryCount, null),
                 initialDelay: initialDelay ?? DefaultInitialDelay,
                 shouldRetry: ex => Transformations.Sql.SqlTransientFaultDetector.IsTransient(ex) && shouldRetry(ex),
                 cancellationToken: cancellationToken);
@@ -176,10 +176,14 @@ namespace Transformations.Dapper
                     var command = new CommandDefinition(sql, param, transaction, commandTimeout, commandType, cancellationToken: cancellationToken);
                     return connection.ExecuteScalarAsync<T?>(command);
                 },
-                retryCount: transaction is null ? retryCount : 0,
+                retryCount: TransactionRetryCount(retryCount, transaction),
                 initialDelay: initialDelay ?? DefaultInitialDelay,
                 shouldRetry: Transformations.Sql.SqlTransientFaultDetector.IsTransient,
                 cancellationToken: cancellationToken);
         }
+
+        // Connections can enlist in a TransactionScope even when no IDbTransaction was passed to Dapper.
+        private static int TransactionRetryCount(int retryCount, IDbTransaction? transaction) =>
+            transaction is null && System.Transactions.Transaction.Current is null ? retryCount : 0;
     }
 }

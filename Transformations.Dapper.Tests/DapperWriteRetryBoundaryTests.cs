@@ -48,6 +48,25 @@ public class DapperWriteRetryBoundaryTests
         Assert.That(connection.Attempts, Is.EqualTo(1));
     }
 
+    [TestCase("query")]
+    [TestCase("single")]
+    [TestCase("scalar")]
+    [TestCase("idempotent")]
+    public void AmbientTransaction_DoesNotRetryCommand(string operation)
+    {
+        using var scope = new System.Transactions.TransactionScope(System.Transactions.TransactionScopeAsyncFlowOption.Enabled);
+        using var connection = new RecordingConnection(failures: 2);
+        Assert.ThrowsAsync<TimeoutException>(() => operation switch
+        {
+            "query" => connection.QueryWithRetryAsync<int>("SELECT", initialDelay: TimeSpan.Zero),
+            "single" => connection.QuerySingleOrDefaultWithRetryAsync<int>("SELECT", initialDelay: TimeSpan.Zero),
+            "scalar" => connection.ExecuteScalarWithRetryAsync<int>("SELECT", initialDelay: TimeSpan.Zero),
+            "idempotent" => connection.ExecuteIdempotentWithRetryAsync("UPDATE", _ => true, initialDelay: TimeSpan.Zero),
+            _ => throw new ArgumentOutOfRangeException(nameof(operation))
+        });
+        Assert.That(connection.Attempts, Is.EqualTo(1));
+    }
+
     private sealed class RecordingConnection(int failures) : DbConnection
     {
         public int Attempts { get; private set; }
@@ -97,6 +116,10 @@ public class DapperWriteRetryBoundaryTests
         public override object ExecuteScalar() => connection.Attempt();
         public override Task<int> ExecuteNonQueryAsync(CancellationToken cancellationToken) => Task.FromResult(connection.Attempt());
         public override Task<object?> ExecuteScalarAsync(CancellationToken cancellationToken) => Task.FromResult<object?>(connection.Attempt());
-        protected override DbDataReader ExecuteDbDataReader(CommandBehavior behavior) => throw new NotSupportedException();
+        protected override DbDataReader ExecuteDbDataReader(CommandBehavior behavior)
+        {
+            connection.Attempt();
+            return new DataTable().CreateDataReader();
+        }
     }
 }
