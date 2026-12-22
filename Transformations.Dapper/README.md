@@ -61,8 +61,9 @@ int affected = await connection.ExecuteIdempotentWithRetryAsync(
 ```
 
 Use the idempotent helper only if repeated execution has no additional business effects.
-Read helpers assume read-only commands. When a transaction is supplied, helpers execute once.
-Retry an entire transaction with a fresh transaction in caller code.
+Read helpers assume read-only commands. When an explicit or ambient transaction is present, helpers execute once.
+An ambient `TransactionScope` also suppresses retries for explicitly idempotent writes. Retry an entire transaction
+with a fresh transaction in caller code.
 
 ### Transient Fault Detection
 

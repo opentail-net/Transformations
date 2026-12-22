@@ -985,7 +985,7 @@ PolyForm Strict 1.0.0 — see [LICENSE.md](https://github.com/opentail-net/Trans
 
 ### Chunk offsets and archive limits
 
-Character chunks align overlap starts to word boundaries where possible. Words longer than the maximum length may be split. ChunkBySections offsets refer to a synthetic string consisting of each section body (or its title when the body is empty), separated by one newline. These offsets do not locate text in the original Markdown.
+Character chunks align overlap starts to word boundaries where possible. Words longer than the maximum length may be split. Sentence, paragraph and token chunks include overlap only when the next chunk can also cover new text. They stop after the final segment. ChunkBySections offsets refer to a synthetic string consisting of each section body (or its title when the body is empty), separated by one newline. These offsets do not locate text in the original Markdown.
 
 ZIP and EPUB archives exceeding MaxContainerEntries are rejected before opening. This also applies to format detection and to entries outside the EPUB spine. Malformed or unsupported central directories are rejected.
 
