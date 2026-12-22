@@ -41,8 +41,10 @@ foreach (var change in result.Changes)
 ```
 
 Paths are JSON Pointers with an entire `*` segment matching one segment.
-The empty path identifies the root. Array key rules must not overlap. Each
-compared keyed array requires unique, nonempty string IDs. Records are matched
+The empty path identifies the root. Ignore rules match the physical paths in
+either input, including when keyed records move. Array key rules must not overlap.
+Each examined keyed array requires unique, nonempty string IDs, including in
+added, removed or replaced containers. Records are matched
 by ID, so reordering alone produces no changes. Paths refer to physical indices
 in each input. Arrays without a key rule are compared by position.
 

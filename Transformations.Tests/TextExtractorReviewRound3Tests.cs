@@ -44,16 +44,30 @@ public class TextExtractorReviewRound3Tests
         Assert.That(result.Text, Does.EndWith("leaf: v"));
     }
 
-    [Test]
-    public void YamlAliasExpansion_IsLimitExceeded()
+    [TestCase("x")]
+    [TestCase("null")]
+    [TestCase("[]")]
+    [TestCase("{}")]
+    public void YamlAliasExpansion_IsLimitExceeded(string leaf)
     {
         // Each level references the previous one ten times: 10^7 values from a few hundred bytes.
-        var sb = new StringBuilder("a0: &a0 [x, x, x, x, x, x, x, x, x, x]\n");
+        var sb = new StringBuilder($"a0: &a0 [{string.Join(", ", Enumerable.Repeat(leaf, 10))}]\n");
         for (int i = 1; i <= 7; i++)
             sb.Append($"a{i}: &a{i} [{string.Join(", ", Enumerable.Repeat($"*a{i - 1}", 10))}]\n");
 
         var result = _extractor.GetText("laughs.yaml", Utf8(sb.ToString()));
 
+        Assert.That(result.ErrorKind, Is.EqualTo(ExtractionErrorKind.LimitExceeded), result.ErrorMessage);
+    }
+
+    [Test]
+    public void YamlLongScalarAliasExpansion_IsLimitExceededBeforeTruncation()
+    {
+        var value = new string('x', 100_000);
+        var aliases = string.Join(", ", Enumerable.Repeat("*value", 400));
+        var yaml = $"value: &value {value}\nrepeated: [{aliases}]";
+
+        var result = _extractor.GetText("large.yaml", Utf8(yaml), new ExtractionOptions { MaxCharacters = 100 });
         Assert.That(result.ErrorKind, Is.EqualTo(ExtractionErrorKind.LimitExceeded), result.ErrorMessage);
     }
 

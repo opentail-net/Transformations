@@ -11,7 +11,7 @@ public sealed record JsonArrayKeyRule(string Path, string Property);
 /// <summary>Policies for comparing API payload snapshots.</summary>
 public sealed record JsonPayloadDiffOptions
 {
-    /// <summary>Pointer patterns to omit, including their descendants.</summary>
+    /// <summary>Pointer patterns to omit, including their descendants, in either input.</summary>
     public IReadOnlyList<string> IgnorePaths { get; init; } = [];
 
     /// <summary>Arrays to match by identity. Other arrays are compared by position.</summary>
@@ -127,14 +127,26 @@ public static class JsonPayloadDiff
 
         internal void Walk(JsonElement? a, JsonElement? b, string? oldPath, string? newPath, string policyPath, int depth, bool property)
         {
-            if (StopReason is not null || ignores.Any(p => Matches(p, policyPath))) return;
+            if (StopReason is not null || IsIgnored(oldPath) || IsIgnored(newPath)) return;
             if (depth > options.MaxDepth) { StopReason = JsonDiffStopReason.MaxDepth; return; }
-            if (!a.HasValue) { Add(JsonChangeKind.Added, null, b, null, newPath, property); return; }
-            if (!b.HasValue) { Add(JsonChangeKind.Removed, a, null, oldPath, null, property); return; }
+            if (!a.HasValue)
+            {
+                ValidateSubtree(b!.Value, null, newPath, policyPath);
+                Add(JsonChangeKind.Added, null, b, null, newPath, property);
+                return;
+            }
+            if (!b.HasValue)
+            {
+                ValidateSubtree(a.Value, oldPath, null, policyPath);
+                Add(JsonChangeKind.Removed, a, null, oldPath, null, property);
+                return;
+            }
             var x = a.Value;
             var y = b.Value;
             if (x.ValueKind != y.ValueKind)
             {
+                ValidateSubtree(x, oldPath, null, policyPath);
+                ValidateSubtree(y, null, newPath, policyPath);
                 bool sameBoolean = (x.ValueKind is JsonValueKind.True or JsonValueKind.False) &&
                                    (y.ValueKind is JsonValueKind.True or JsonValueKind.False);
                 Add(JsonChangeKind.Changed, x, y, oldPath, newPath, !sameBoolean);
@@ -143,6 +155,7 @@ public static class JsonPayloadDiff
             if (x.ValueKind is JsonValueKind.Object or JsonValueKind.Array && depth == options.MaxDepth)
             {
                 if (!JsonDiff.Equal(x, y)) StopReason = JsonDiffStopReason.MaxDepth;
+                else ValidateSubtree(x, oldPath, newPath, policyPath);
                 return;
             }
             if (x.ValueKind == JsonValueKind.Object)
@@ -191,6 +204,35 @@ public static class JsonPayloadDiff
                 }
             }
             else if (!JsonDiff.ScalarEqual(x, y)) Add(JsonChangeKind.Changed, x, y, oldPath, newPath, false);
+        }
+
+        private bool IsIgnored(string? path) => path is not null && ignores.Any(p => Matches(p, path));
+
+        // Added, removed or replaced containers are reported once, but their keyed arrays still need validation.
+        private void ValidateSubtree(JsonElement value, string? oldPath, string? newPath, string policyPath)
+        {
+            if (rules.Length == 0 || IsIgnored(oldPath) || IsIgnored(newPath)) return;
+            if (value.ValueKind == JsonValueKind.Array)
+            {
+                var rule = rules.FirstOrDefault(r => Matches(r.Pattern, policyPath));
+                if (rule.Property is not null) Index(value, rule.Property, (newPath ?? oldPath)!);
+                int i = 0;
+                foreach (var item in value.EnumerateArray())
+                {
+                    string suffix = "/" + (i++).ToString(CultureInfo.InvariantCulture);
+                    ValidateSubtree(item, oldPath is null ? null : oldPath + suffix,
+                        newPath is null ? null : newPath + suffix, policyPath + suffix);
+                }
+            }
+            else if (value.ValueKind == JsonValueKind.Object)
+            {
+                foreach (var member in value.EnumerateObject())
+                {
+                    string suffix = "/" + JsonDiff.Escape(member.Name);
+                    ValidateSubtree(member.Value, oldPath is null ? null : oldPath + suffix,
+                        newPath is null ? null : newPath + suffix, policyPath + suffix);
+                }
+            }
         }
 
         private static Dictionary<string, (JsonElement Value, int Index)> Index(JsonElement array, string property, string path)

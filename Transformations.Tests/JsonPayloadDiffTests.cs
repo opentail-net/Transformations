@@ -52,6 +52,39 @@ public sealed class JsonPayloadDiffTests
             JsonPayloadDiff.Compare(json, "[]", new() { ArrayKeys = [new("", "id")] }));
     }
 
+    [TestCase("{}", """{"wrapper":{"items":[{"id":"a"},{"id":"a"}]}}""")]
+    [TestCase("""{"wrapper":{"items":[{}]}}""", "{}")]
+    [TestCase("""{"wrapper":{"items":null}}""", """{"wrapper":{"items":[{"id":1}]}}""")]
+    [TestCase("""{"wrapper":{"items":[{}]}}""", """{"wrapper":{"items":[{}]}}""")]
+    public void RejectsAmbiguousIdentitiesInUnpairedOrDepthLimitedSubtrees(string before, string after)
+    {
+        Assert.Throws<InvalidOperationException>(() => JsonPayloadDiff.Compare(before, after,
+            new() { ArrayKeys = [new("/wrapper/items", "id")], MaxDepth = before == after ? 0 : 64 }));
+    }
+
+    [Test]
+    public void IgnoresPhysicalPathsInBothSnapshotsWhenRecordsMove()
+    {
+        var result = JsonPayloadDiff.Compare(
+            """[{"id":"a","value":"old-a","status":1},{"id":"b","value":"old-b","status":1}]""",
+            """[{"id":"b","value":"new-b","status":2},{"id":"a","value":"new-a","status":2}]""",
+            new() { ArrayKeys = [new("", "id")], IgnorePaths = ["/0/value"], IncludeValues = true });
+        Assert.That(result.IsComplete, Is.True);
+        Assert.That(result.Changes, Has.Count.EqualTo(2));
+        Assert.That(result.Changes.All(c => c.BeforePath!.EndsWith("/status") && c.AfterPath!.EndsWith("/status")), Is.True);
+    }
+
+    [Test]
+    public void DoesNotValidateIgnoredKeyedArraysAtDepthLimit()
+    {
+        var result = JsonPayloadDiff.Compare(
+            """[{"id":"a","items":[{}]},{"id":"b"}]""",
+            """[{"id":"b"},{"id":"a","items":[{}]}]""",
+            new() { ArrayKeys = [new("", "id"), new("/*/items", "id")], IgnorePaths = ["/1/items"], MaxDepth = 1 });
+        Assert.That(result.IsComplete, Is.True);
+        Assert.That(result.Changes, Is.Empty);
+    }
+
     [Test]
     public void ValidatesPoliciesAndInput()
     {

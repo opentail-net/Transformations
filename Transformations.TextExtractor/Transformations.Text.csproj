@@ -52,7 +52,7 @@
 		     which NuGet does not pass to indirect consumers by default; PrivateAssets="none" lets them flow so one
 		     reference to Transformations.Text gives working OCR. -->
 		<PackageReference Include="TesseractOCR" Version="5.5.2" PrivateAssets="none" />
-		<PackageReference Include="YamlDotNet" Version="17.1.0" />
+		<PackageReference Include="YamlDotNet" Version="18.1.2" />
 		<None Include="README.md" Pack="true" PackagePath="\" />
 	</ItemGroup>
 
