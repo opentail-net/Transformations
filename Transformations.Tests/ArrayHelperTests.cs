@@ -78,6 +78,16 @@ namespace Transformations.Tests
             Assert.That(actual, Is.EqualTo(expected));
         }
 
+        [TestCase(-1, 0, "index")]
+        [TestCase(int.MinValue, 1, "index")]
+        [TestCase(0, -1, "length")]
+        public void BlockCopy_NegativeArguments_ThrowBeforeAllocating(int index, int length, string parameter)
+        {
+            int[] input = [1, 2, 3];
+            Assert.That(Assert.Throws<ArgumentOutOfRangeException>(() => input.BlockCopy(index, length))!.ParamName,
+                Is.EqualTo(parameter));
+        }
+
         #endregion BlockCopy
 
         #region ClearAll

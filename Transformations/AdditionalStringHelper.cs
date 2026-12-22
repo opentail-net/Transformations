@@ -3,6 +3,7 @@ namespace Transformations
     using System;
     using System.Collections.Generic;
     using System.Diagnostics.CodeAnalysis;
+    using System.Globalization;
     using System.Linq;
     using System.Text;
     using System.Text.RegularExpressions;
@@ -277,22 +278,27 @@ namespace Transformations
         [SuppressMessage("StyleCop.CSharp.DocumentationRules", "SA1650:ElementDocumentationMustBeSpelledCorrectly", Justification = "Reviewed. Suppression is OK here.")]
         public static string Repeat(this string value, int repeatCount)
         {
+            ArgumentNullException.ThrowIfNull(value);
+            ArgumentOutOfRangeException.ThrowIfNegative(repeatCount);
+            if (repeatCount == 0 || value.Length == 0) return string.Empty;
+            if (repeatCount == 1) return value;
+            if (value.Length > int.MaxValue / repeatCount)
+                throw new ArgumentOutOfRangeException(nameof(repeatCount), "The repeated string exceeds the supported length.");
+
             if (value.Length == 1)
             {
                 return new string(value[0], repeatCount);
             }
 
-            var sb = new StringBuilder(repeatCount * value.Length);
-            while (repeatCount-- > 0)
+            return string.Create(value.Length * repeatCount, value, static (destination, source) =>
             {
-                sb.Append(value);
-            }
-
-            return sb.ToString();
+                for (int offset = 0; offset < destination.Length; offset += source.Length)
+                    source.AsSpan().CopyTo(destination[offset..]);
+            });
         }
 
         /// <summary>
-        /// Reverses the specified input.
+        /// Reverses the text elements of the specified input, preserving combined characters and emoji.
         /// </summary>
         /// <param name="input">The input.</param>
         /// <returns>The result.</returns>
@@ -303,19 +309,18 @@ namespace Transformations
                 return input;
             }
 
-            ////char[] chars = input.ToCharArray();
-            ////Array.Reverse(chars);
-            ////return new string(chars);
-
-            //// A little faster than above:
-            char[] array = new char[input.Length];
-
-            for (int i = 0, j = input.Length - 1; j >= 0; i++, j--)
+            return string.Create(input.Length, input, static (destination, text) =>
             {
-                array[i] = input[j];
-            }
-
-            return new string(array);
+                ReadOnlySpan<char> remaining = text.AsSpan();
+                int end = destination.Length;
+                while (!remaining.IsEmpty)
+                {
+                    int length = StringInfo.GetNextTextElementLength(remaining);
+                    end -= length;
+                    remaining[..length].CopyTo(destination[end..]);
+                    remaining = remaining[length..];
+                }
+            });
         }
 
         /// <summary>
