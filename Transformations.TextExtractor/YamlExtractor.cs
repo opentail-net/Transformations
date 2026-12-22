@@ -9,15 +9,19 @@ namespace Transformations.Text;
 /// Extracts and flattens text content from YAML documents.
 /// Nesting deeper than <see cref="MaxDepth"/> levels fails with <see cref="ExtractionLimitExceededException"/> before
 /// the document is deserialized, so a deeply nested file cannot overflow the stack. Flattening stops after
-/// <see cref="MaxNodes"/> values, so aliases that expand exponentially ("billion laughs") cannot run away either.
+/// <see cref="MaxNodes"/> nodes or <see cref="MaxExpandedCharacters"/> output characters, so aliases that expand
+/// exponentially ("billion laughs") cannot run away either.
 /// </summary>
 public class YamlExtractor : ITextExtractor
 {
     /// <summary>Deepest mapping/sequence nesting accepted (the same default as <c>System.Text.Json</c>).</summary>
     public const int MaxDepth = 64;
 
-    /// <summary>Most scalar values flattened from one document, counting every expansion of an alias.</summary>
+    /// <summary>Most nodes visited in one document, counting containers, nulls and every expansion of an alias.</summary>
     public const int MaxNodes = 1_000_000;
+
+    /// <summary>Most characters generated while flattening a document, before normalization or output truncation.</summary>
+    public const int MaxExpandedCharacters = 32_000_000;
 
     /// <inheritdoc />
     public bool CanHandle(string extension) =>
@@ -78,6 +82,8 @@ public class YamlExtractor : ITextExtractor
         // Aliases can point back up the graph; the depth check above covers the text, this covers the object graph.
         if (depth > MaxDepth)
             throw new ExtractionLimitExceededException($"YAML nests deeper than {MaxDepth} levels.");
+        if (++nodes > MaxNodes)
+            throw new ExtractionLimitExceededException($"YAML expands to more than {MaxNodes} nodes (aliases included).");
 
         if (node is IDictionary<object, object> dict)
         {
@@ -95,9 +101,10 @@ public class YamlExtractor : ITextExtractor
         }
         else if (node != null)
         {
-            if (++nodes > MaxNodes)
-                throw new ExtractionLimitExceededException($"YAML expands to more than {MaxNodes} values (aliases included).");
-            sb.AppendLine($"{prefix}: {node}");
+            string value = node.ToString() ?? string.Empty;
+            if ((long)sb.Length + prefix.Length + 2 + value.Length + Environment.NewLine.Length > MaxExpandedCharacters)
+                throw new ExtractionLimitExceededException($"YAML expands to more than {MaxExpandedCharacters} output characters.");
+            sb.Append(prefix).Append(": ").AppendLine(value);
         }
     }
 }

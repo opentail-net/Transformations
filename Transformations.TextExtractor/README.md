@@ -855,7 +855,7 @@ package reference.
 - EML with a whitespace-only plain-text part uses the HTML part. MSG HTML bodies get the safety and hidden-text checks.
 - CSV with repeated header names keeps every column. RTF `\'hh` escapes are decoded with `\ansicpg` and the font's `\fcharset` (including Shift-JIS, GBK, Big5, Korean), so `\'80` in Windows-1252 is `€`.
 - `TextChunker` sentence, paragraph and token chunks are exact slices of the input: `text[StartOffset..EndOffset] == Text`, with the original separators.
-- Nesting limits: YAML deeper than 64 levels, XML deeper than 256 elements and HTML deeper than 512 elements fail with `LimitExceeded` instead of overflowing the stack; YAML aliases that expand past 1,000,000 values ("billion laughs") fail the same way.
+- Nesting limits: YAML deeper than 64 levels, XML deeper than 256 elements and HTML deeper than 512 elements fail with `LimitExceeded` instead of overflowing the stack. YAML expansion also fails after 1,000,000 visited nodes (including containers and nulls) or 32,000,000 flattened characters, before any output truncation.
 - Safety gate: hidden HTML table cells, rows (`<tr>`, `<tbody>`) and hidden elements inside cells are detected and follow `HiddenText`. Bidi controls are judged locally: an override over opposite-direction letters or digits is suspicious whatever else is on the line, and any control whose span covers instruction wording is High.
 - EML attachments that fail part-way count against `MaxDecompressedBytes`; once it is spent, no further attachment is decoded.
 - Source code keeps its indentation and spacing; all text keeps leading indentation (only runs of 3+ spaces inside a line are collapsed).
