@@ -84,3 +84,26 @@ Link validation and DateDiff modes are documented in Transformations.Core/README
 ZIP directory validation runs before archive opening and sniffing. Section chunk offsets use synthetic section text. Millisecond conversion now checks Int32 overflow.
 
 The PCM16 WAV reader respects RIFF boundaries. Excel extraction skips dropped hidden rows when selecting headers.
+
+
+## AFK and autonomous continuation
+
+When the owner requests AFK or autonomous work, proactively suggest a recurring
+local continuation nudge if it would help recover from a stalled session.
+Use the requested cadence or suggest 30 minutes. Create it only with the
+owner's authorization, and reuse an existing matching schedule when possible.
+
+The nudge should carry this instruction
+
+> Continue the authorized work from the current thread and handover. If already
+> working, treat this as confirmation and avoid duplicating active work. Otherwise
+> inspect live ownership, repository state and the plan, then carry the next
+> meaningful verified improvement forward. Respect project instructions, preserve
+> other work, record evidence and push authorized changes. If genuinely blocked,
+> record the blocker and pursue another useful scoped opportunity. Never wait for
+> the next nudge to work.
+
+Keep the schedule cancellable. When the work is complete or the owner stops it,
+remove or pause the schedule you created and report that change. Let later
+check-ins handle pending CI without repeated polling. Respect approval boundaries,
+resource limits and the project's review and merge rules.
